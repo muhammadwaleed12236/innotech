@@ -5215,4 +5215,197 @@ class ReportingController extends Controller
         ]);
     }
 
+    /**
+     * Tax Report: Purchase Taxes Paid vs Sale Taxes Charged
+     */
+    public function tax_report()
+    {
+        $vendors = \App\Models\Vendor::orderBy('name')->get(['id', 'name']);
+        $customers = \App\Models\Customer::orderBy('customer_name')->get(['id', 'customer_name', 'customer_id']);
+        $branches = (auth()->user() && method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin())
+            ? \App\Models\Branch::orderBy('name')->get(['id', 'name'])
+            : collect();
+
+        return view('admin_panel.reporting.tax_report', compact('vendors', 'customers', 'branches'));
+    }
+
+    /**
+     * AJAX Data for Purchase vs Sale Tax Report
+     */
+    public function fetchTaxReport(Request $request)
+    {
+        $startDate = $request->input('start_date', now()->startOfMonth()->format('Y-m-d'));
+        $endDate = $request->input('end_date', now()->format('Y-m-d'));
+        $statusMode = $request->input('status_mode', 'posted'); // posted | all
+        $vendorId = $request->input('vendor_id');
+        $customerId = $request->input('customer_id');
+        $branchId = $request->input('branch_id');
+
+        $isSuperAdmin = auth()->user() && method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin();
+
+        // 1. Purchase Taxes Query
+        $purchaseQuery = \App\Models\Purchase::with(['vendor:id,name'])
+            ->whereDate('purchase_date', '>=', $startDate)
+            ->whereDate('purchase_date', '<=', $endDate);
+
+        if ($statusMode !== 'all') {
+            $purchaseQuery->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
+        }
+        if ($vendorId) {
+            $purchaseQuery->where('vendor_id', (int) $vendorId);
+        }
+        if ($isSuperAdmin && $branchId) {
+            $purchaseQuery->where('branch_id', (int) $branchId);
+        }
+
+        $purchases = $purchaseQuery->orderByDesc('purchase_date')->orderByDesc('id')->get();
+
+        $purchaseRows = [];
+        $pTotals = [
+            'count' => 0,
+            'exclusive_gst' => 0.0,
+            'st_retail' => 0.0,
+            'st_trade' => 0.0,
+            'total_gst' => 0.0,
+            'wht_amount' => 0.0,
+            'total_tax' => 0.0,
+            'net_amount' => 0.0,
+        ];
+
+        foreach ($purchases as $p) {
+            $stRetail = (float) ($p->total_sales_tax_on_retail ?? 0);
+            $stTrade = (float) ($p->total_sales_tax_on_trade ?? 0);
+            $gst = (float) ($p->total_gst ?? 0);
+            if ($gst == 0.0 && ($stRetail > 0 || $stTrade > 0)) {
+                $gst = $stRetail + $stTrade;
+            }
+            $wht = (float) ($p->wht_amount ?? 0);
+            $rowTotalTax = round($gst + $wht, 2);
+            $exclGst = (float) ($p->total_exclusive_gst ?? 0);
+            $netAmt = (float) ($p->net_amount ?? 0);
+
+            $pTotals['count']++;
+            $pTotals['exclusive_gst'] += $exclGst;
+            $pTotals['st_retail'] += $stRetail;
+            $pTotals['st_trade'] += $stTrade;
+            $pTotals['total_gst'] += $gst;
+            $pTotals['wht_amount'] += $wht;
+            $pTotals['total_tax'] += $rowTotalTax;
+            $pTotals['net_amount'] += $netAmt;
+
+            $purchaseRows[] = [
+                'id' => $p->id,
+                'invoice_no' => $p->invoice_no ?? ('PUR-' . $p->id),
+                'date' => $p->purchase_date ? \Carbon\Carbon::parse($p->purchase_date)->format('d-M-Y') : '-',
+                'vendor_name' => $p->vendor->name ?? 'N/A',
+                'status' => ucfirst((string) ($p->status_purchase ?? 'draft')),
+                'exclusive_gst' => round($exclGst, 2),
+                'st_retail' => round($stRetail, 2),
+                'st_trade' => round($stTrade, 2),
+                'total_gst' => round($gst, 2),
+                'wht_amount' => round($wht, 2),
+                'total_tax' => $rowTotalTax,
+                'net_amount' => round($netAmt, 2),
+                'invoice_url' => route('purchase.invoice', $p->id),
+            ];
+        }
+
+        // 2. Sale Taxes Query
+        $saleQuery = \App\Models\Sale::with(['customer_relation:id,customer_name,filer_type'])
+            ->whereDate('created_at', '>=', $startDate)
+            ->whereDate('created_at', '<=', $endDate);
+
+        if ($statusMode !== 'all') {
+            $saleQuery->whereIn('sale_status', ['posted', 'returned']);
+        }
+        if ($customerId) {
+            $saleQuery->where('customer_id', (int) $customerId);
+        }
+        if ($isSuperAdmin && $branchId) {
+            $saleQuery->where('branch_id', (int) $branchId);
+        }
+
+        $sales = $saleQuery->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        $saleRows = [];
+        $sTotals = [
+            'count' => 0,
+            'gross_amount' => 0.0,
+            'sales_tax' => 0.0,
+            'mrp_tax' => 0.0,
+            'further_tax' => 0.0,
+            'adv_tax' => 0.0,
+            'total_gst' => 0.0,
+            'total_tax' => 0.0,
+            'net_amount' => 0.0,
+        ];
+
+        foreach ($sales as $s) {
+            $st = (float) ($s->total_sales_tax ?? 0);
+            $mrpTax = (float) ($s->total_mrp_tax ?? 0);
+            $furtherTax = (float) ($s->total_further_tax ?? 0);
+            $advTax = (float) ($s->total_adv_tax ?? 0);
+            $rowGst = round($st + $mrpTax + $furtherTax, 2);
+            $rowTotalTax = round($rowGst + $advTax, 2);
+            $gross = (float) ($s->total_gross ?? $s->total_exclusive_gst ?? 0);
+            $net = (float) ($s->total_net ?? 0);
+
+            $sTotals['count']++;
+            $sTotals['gross_amount'] += $gross;
+            $sTotals['sales_tax'] += $st;
+            $sTotals['mrp_tax'] += $mrpTax;
+            $sTotals['further_tax'] += $furtherTax;
+            $sTotals['adv_tax'] += $advTax;
+            $sTotals['total_gst'] += $rowGst;
+            $sTotals['total_tax'] += $rowTotalTax;
+            $sTotals['net_amount'] += $net;
+
+            $saleRows[] = [
+                'id' => $s->id,
+                'invoice_no' => $s->invoice_no ?? ('INV-' . $s->id),
+                'date' => $s->created_at ? $s->created_at->format('d-M-Y') : '-',
+                'customer_name' => $s->customer_relation->customer_name ?? ($s->walkin_name ?: 'Walk-in'),
+                'filer_type' => $s->customer_relation->filer_type ?? '-',
+                'status' => ucfirst((string) ($s->sale_status ?? 'booked')),
+                'gross_amount' => round($gross, 2),
+                'sales_tax' => round($st, 2),
+                'mrp_tax' => round($mrpTax, 2),
+                'further_tax' => round($furtherTax, 2),
+                'adv_tax' => round($advTax, 2),
+                'total_gst' => $rowGst,
+                'total_tax' => $rowTotalTax,
+                'net_amount' => round($net, 2),
+                'invoice_url' => route('sales.invoice', $s->id),
+            ];
+        }
+
+        // Round totals
+        foreach ($pTotals as $k => $v) {
+            if ($k !== 'count') {
+                $pTotals[$k] = round($v, 2);
+            }
+        }
+        foreach ($sTotals as $k => $v) {
+            if ($k !== 'count') {
+                $sTotals[$k] = round($v, 2);
+            }
+        }
+
+        $comparison = [
+            'net_gst_diff' => round($sTotals['total_gst'] - $pTotals['total_gst'], 2),
+            'net_adv_wht_diff' => round($sTotals['adv_tax'] - $pTotals['wht_amount'], 2),
+            'net_total_tax_diff' => round($sTotals['total_tax'] - $pTotals['total_tax'], 2),
+        ];
+
+        return response()->json([
+            'ok' => true,
+            'date_range' => \Carbon\Carbon::parse($startDate)->format('d-M-Y') . ' to ' . \Carbon\Carbon::parse($endDate)->format('d-M-Y'),
+            'purchase_totals' => $pTotals,
+            'sale_totals' => $sTotals,
+            'comparison' => $comparison,
+            'purchases' => $purchaseRows,
+            'sales' => $saleRows,
+        ]);
+    }
+
 }

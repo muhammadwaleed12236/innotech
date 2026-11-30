@@ -1173,6 +1173,9 @@
                                                     Profit & Loss</a></li>
                                         @endcan
 
+                                        <li><a href="{{ route('report.tax') }}"><i class="fa-solid fa-balance-scale text-danger"></i>
+                                                Tax Report (Purchase vs Sale)</a></li>
+
                                         <li><a href="{{ route('report.discount_reconciliation') }}"><i class="fa-solid fa-tags text-success"></i>
                                                 Discount &amp; Profit Reconciliation</a></li>
                                         <li><a href="{{ route('report.trade_discount') }}"><i class="fa-solid fa-percent text-primary"></i>

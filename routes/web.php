@@ -645,6 +645,9 @@ Route::middleware('auth')->group(function () {
     Route::get('report/profit-loss', [ReportingController::class, 'profit_loss_report'])->middleware('permission:profit.loss.report.view')->name('report.profit_loss');
     Route::post('report/profit-loss/fetch', [ReportingController::class, 'fetchProfitLoss'])->middleware('permission:profit.loss.report.view')->name('report.profit_loss.fetch');
 
+    Route::get('report/tax', [ReportingController::class, 'tax_report'])->name('report.tax');
+    Route::get('report/tax/fetch', [ReportingController::class, 'fetchTaxReport'])->name('report.tax.fetch');
+
     Route::get('report/vendor/ledger', [ReportingController::class, 'vendor_ledger_report'])->middleware('permission:vendor.ledger.view')->name('report.vendor.ledger');
     Route::get('report/vendor-ledger/fetch', [ReportingController::class, 'fetch_vendor_ledger'])->middleware('permission:vendor.ledger.view')->name('report.vendor.ledger.fetch');
 
