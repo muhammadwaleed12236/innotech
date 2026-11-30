@@ -688,7 +688,9 @@
                     <h5 class="modal-title fw-bold text-dark mb-0" id="modalTitle">
                         <i class="fas fa-truck text-primary me-2"></i>New Vendor
                     </h5>
-                    <button type="button" class="btn-close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
                 </div>
 
                 <div class="modal-body p-4" style="max-height: 80vh; overflow-y: auto;">
@@ -837,11 +839,11 @@
 
                 <div class="modal-footer bg-light px-4 py-3 border-top d-flex align-items-center justify-content-between">
                     <button type="button" class="btn btn-outline-secondary px-4 fw-semibold" data-dismiss="modal" data-bs-dismiss="modal" style="border-radius: 8px;">Cancel</button>
-                    @can('vendors.create')
+                    @canany(['vendors.create', 'vendors.edit'])
                         <button type="submit" class="btn btn-primary px-4 fw-bold shadow-sm" id="btnSaveVendor" style="border-radius: 8px; background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); border: none;">
                             <i class="fas fa-check me-1"></i> Save Vendor
                         </button>
-                    @endcan
+                    @endcanany
                 </div>
             </form>
         </div>
@@ -853,21 +855,28 @@
 @section('js')
 <script>
     $(document).ready(function() {
-        // Initialize DataTable
-        if ($.fn.DataTable.isDataTable('.datanew')) {
-            $('.datanew').DataTable().destroy();
+        // Initialize DataTable safely (skip when empty-state colspan row is present)
+        try {
+            const $vendorTable = $('.datanew');
+            if ($.fn.DataTable && $vendorTable.length && $vendorTable.find('tbody td[colspan]').length === 0) {
+                if ($.fn.DataTable.isDataTable($vendorTable)) {
+                    $vendorTable.DataTable().destroy();
+                }
+                $vendorTable.DataTable({
+                    "pageLength": 10,
+                    "order": [],
+                    "language": {
+                        "search": "",
+                        "searchPlaceholder": "Filter records..."
+                    },
+                    "dom": "<'row mb-3'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
+                        "<'row'<'col-sm-12'tr>>" +
+                        "<'row mt-3'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
+                });
+            }
+        } catch (e) {
+            console.error('DataTable initialization error:', e);
         }
-        $('.datanew').DataTable({
-            "pageLength": 10,
-            "order": [],
-            "language": {
-                "search": "",
-                "searchPlaceholder": "Filter records..."
-            },
-            "dom": "<'row mb-3'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
-                "<'row'<'col-sm-12'tr>>" +
-                "<'row mt-3'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
-        });
 
         // Function to clear all modal error states
         function clearModalErrors() {
@@ -878,7 +887,8 @@
         }
 
         // Open Modal for Create
-        $('#btnAddVendor').click(function() {
+        $(document).on('click', '#btnAddVendor', function(e) {
+            e.preventDefault();
             $('#vendorForm')[0].reset();
             clearModalErrors();
             $('#vendor_id').val('');
@@ -951,7 +961,7 @@
                 type: 'POST',
                 data: $form.serialize(),
                 headers: {
-                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                    'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '{{ csrf_token() }}',
                     'Accept': 'application/json'
                 },
                 success: function(response) {
@@ -1038,7 +1048,7 @@
                         url: url,
                         type: 'GET',
                         headers: {
-                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content'),
+                            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '{{ csrf_token() }}',
                             'Accept': 'application/json'
                         },
                         success: function(res) {
