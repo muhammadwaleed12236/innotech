@@ -35,28 +35,40 @@
     .tax-table thead th {
         background: #f8fafc;
         color: #334155;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.03em;
         white-space: nowrap;
         vertical-align: middle;
-        padding: 10px 12px;
+        padding: 9px 10px;
         border-bottom: 2px solid #e2e8f0;
     }
     .tax-table tbody td {
         vertical-align: middle;
-        padding: 9px 12px;
-        font-size: 0.85rem;
+        padding: 8px 10px;
+        font-size: 0.84rem;
         font-variant-numeric: tabular-nums;
     }
     .tax-table tfoot td {
         background: #f1f5f9;
         font-weight: 800;
-        font-size: 0.86rem;
-        padding: 10px 12px;
+        font-size: 0.85rem;
+        padding: 9px 10px;
         border-top: 2px solid #cbd5e1;
         font-variant-numeric: tabular-nums;
+    }
+    .tax-tabs .nav-link {
+        font-weight: 600;
+        font-size: 0.86rem;
+        color: #475569;
+        border-radius: 8px 8px 0 0;
+        padding: 10px 16px;
+    }
+    .tax-tabs .nav-link.active {
+        color: #0d6efd;
+        background: #ffffff;
+        border-color: #e2e8f0 #e2e8f0 #ffffff;
     }
     @media print {
         .no-print { display: none !important; }
@@ -75,7 +87,7 @@
                         <h4 class="mb-0 fw-bold text-dark">
                             <i class="fas fa-balance-scale text-primary me-2"></i> Tax Report (Purchase vs Sale)
                         </h4>
-                        <small class="text-muted">Compare input taxes paid on Purchases against output taxes charged to Customers on Sales.</small>
+                        <small class="text-muted">Taxation-wise (3rd Schedule / Non-3rd Schedule / Reduced Rate / Exempt), Item-wise, Client-wise &amp; Invoice-wise analysis.</small>
                     </div>
                     <div class="d-flex gap-2 no-print">
                         <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btnExportTaxCsv">
@@ -146,7 +158,7 @@
             <!-- Loading -->
             <div id="taxReportLoading" class="text-center py-5 d-none">
                 <div class="spinner-border text-primary" role="status"></div>
-                <p class="text-muted small mt-2 mb-0">Calculating Purchase &amp; Sale taxes...</p>
+                <p class="text-muted small mt-2 mb-0">Calculating Taxation-wise, Item-wise &amp; Client-wise taxes...</p>
             </div>
 
             <!-- Content -->
@@ -171,92 +183,171 @@
                         <div class="tax-kpi-card">
                             <div class="tax-kpi-label">Net GST Difference (Sale - Purchase)</div>
                             <div class="tax-kpi-val text-primary" id="kpiNetGstDiff">Rs. 0.00</div>
-                            <small class="text-muted" id="kpiNetGstLabel">Sales Tax vs Purchase GST</small>
+                            <small class="text-muted">Sales Tax vs Purchase GST</small>
                         </div>
                     </div>
                     <div class="col-6 col-xl-3">
                         <div class="tax-kpi-card">
-                            <div class="tax-kpi-label">Net Total Tax Position</div>
+                            <div class="tax-kpi-label">Net Total Tax Liability</div>
                             <div class="tax-kpi-val text-dark" id="kpiNetTotalDiff">Rs. 0.00</div>
                             <small class="fw-semibold" id="kpiNetPositionBadge">-</small>
                         </div>
                     </div>
                 </div>
 
-                <!-- Summary Comparison Table -->
+                <!-- Taxation-Wise Breakdown (3rd Schedule, Non-3rd Schedule, Reduced Rate, Exempt) -->
                 <div class="tax-card mb-3 overflow-hidden">
-                    <div class="px-3 py-2 border-bottom bg-light d-flex justify-content-between align-items-center">
-                        <h6 class="mb-0 fw-bold text-dark"><i class="fas fa-exchange-alt text-primary me-1"></i> Tax Comparison Summary</h6>
+                    <div class="px-3 py-2 border-bottom bg-light d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <h6 class="mb-0 fw-bold text-dark">
+                            <i class="fas fa-layer-group text-primary me-1"></i> Taxation-Wise Breakdown (3rd Schedule / Non-3rd Schedule / Reduced Rate / Exempt)
+                        </h6>
                         <small class="text-muted" id="taxDateRangeLabel"></small>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-bordered tax-table mb-0">
                             <thead>
                                 <tr>
-                                    <th>Tax Head</th>
-                                    <th class="text-end">Purchase Tax (Input / Paid)</th>
-                                    <th class="text-end">Sale Tax (Output / Charged)</th>
+                                    <th>Taxation Category</th>
+                                    <th class="text-end">Purchase Taxable Value</th>
+                                    <th class="text-end">Purchase GST Paid</th>
+                                    <th class="text-end">Sale Taxable Value</th>
+                                    <th class="text-end">Sale GST Charged</th>
                                     <th class="text-end">Difference (Sale - Purchase)</th>
                                 </tr>
                             </thead>
-                            <tbody id="taxComparisonBody"></tbody>
+                            <tbody id="taxationSummaryBody"></tbody>
+                            <tfoot id="taxationSummaryFoot"></tfoot>
                         </table>
                     </div>
                 </div>
 
-                <!-- Detail Tables: Purchase vs Sale -->
-                <div class="row g-3">
-                    <!-- Purchase Detail -->
-                    <div class="col-12 col-xl-6">
-                        <div class="tax-card overflow-hidden">
-                            <div class="px-3 py-2 border-bottom bg-light d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0 fw-bold text-danger"><i class="fas fa-shopping-cart me-1"></i> Purchase Taxes (Input)</h6>
-                                <span class="badge bg-danger text-white" id="purchaseCountBadge">0 Invoices</span>
-                            </div>
-                            <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
-                                <table class="table table-hover table-bordered tax-table mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Invoice #</th>
-                                            <th>Date</th>
-                                            <th>Vendor</th>
-                                            <th class="text-end">Excl. GST</th>
-                                            <th class="text-end">GST</th>
-                                            <th class="text-end">WHT</th>
-                                            <th class="text-end">Total Tax</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="purchaseTaxTableBody"></tbody>
-                                    <tfoot id="purchaseTaxTableFoot"></tfoot>
-                                </table>
-                            </div>
+                <!-- Detailed Tabs -->
+                <ul class="nav nav-tabs tax-tabs no-print" id="taxDetailTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="tab-itemwise-btn" data-bs-toggle="tab" data-bs-target="#tab-itemwise" data-toggle="tab" data-target="#tab-itemwise" type="button" role="tab">
+                            <i class="fas fa-boxes me-1"></i> Item-Wise (Purchase vs Sale Tax)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-clientwise-btn" data-bs-toggle="tab" data-bs-target="#tab-clientwise" data-bs-target="#tab-clientwise" data-toggle="tab" data-target="#tab-clientwise" type="button" role="tab">
+                            <i class="fas fa-users me-1"></i> Client-Wise (Sale Tax Detail)
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="tab-invoices-btn" data-bs-toggle="tab" data-bs-target="#tab-invoices" data-toggle="tab" data-target="#tab-invoices" type="button" role="tab">
+                            <i class="fas fa-file-invoice me-1"></i> Invoice-Wise (Purchase &amp; Sale)
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content tax-card border-top-0 p-3" style="border-radius: 0 0 12px 12px;">
+                    <!-- Tab 1: Item-Wise Purchase vs Sale Tax -->
+                    <div class="tab-pane fade show active" id="tab-itemwise" role="tabpanel">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <small class="text-muted">Shows per-item Purchase Discount &amp; Tax Paid vs Sale Discount &amp; Tax Charged and net liability difference.</small>
+                            <span class="badge bg-primary text-white" id="itemCountBadge">0 Items</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+                            <table class="table table-hover table-bordered tax-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Item</th>
+                                        <th>Taxation Type</th>
+                                        <th class="text-end">Pur Qty</th>
+                                        <th class="text-end">Pur Taxable Val</th>
+                                        <th class="text-end">Pur Disc</th>
+                                        <th class="text-end">Pur Tax Paid</th>
+                                        <th class="text-end">Sale Qty</th>
+                                        <th class="text-end">Sale Taxable Val</th>
+                                        <th class="text-end">Sale Disc</th>
+                                        <th class="text-end">Sale Tax Charged</th>
+                                        <th class="text-end">Liability Diff</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="itemWiseBody"></tbody>
+                                <tfoot id="itemWiseFoot"></tfoot>
+                            </table>
                         </div>
                     </div>
 
-                    <!-- Sale Detail -->
-                    <div class="col-12 col-xl-6">
-                        <div class="tax-card overflow-hidden">
-                            <div class="px-3 py-2 border-bottom bg-light d-flex justify-content-between align-items-center">
-                                <h6 class="mb-0 fw-bold text-success"><i class="fas fa-cash-register me-1"></i> Sale Taxes (Output)</h6>
-                                <span class="badge bg-success text-white" id="saleCountBadge">0 Invoices</span>
+                    <!-- Tab 2: Client-Wise Sale Tax -->
+                    <div class="tab-pane fade" id="tab-clientwise" role="tabpanel">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <small class="text-muted">Customer-wise breakdown of Taxable Value and taxes charged on Sales.</small>
+                            <span class="badge bg-success text-white" id="clientCountBadge">0 Clients</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+                            <table class="table table-hover table-bordered tax-table mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Customer / Client</th>
+                                        <th class="text-center">Filer</th>
+                                        <th class="text-center">Invoices</th>
+                                        <th class="text-end">Taxable Value</th>
+                                        <th class="text-end">S.Tax</th>
+                                        <th class="text-end">MRP Tax</th>
+                                        <th class="text-end">4% Further</th>
+                                        <th class="text-end">236H Adv</th>
+                                        <th class="text-end">Total Tax</th>
+                                        <th class="text-end">Net Sales</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="clientWiseBody"></tbody>
+                                <tfoot id="clientWiseFoot"></tfoot>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Tab 3: Invoice-Wise -->
+                    <div class="tab-pane fade" id="tab-invoices" role="tabpanel">
+                        <div class="row g-3">
+                            <div class="col-12 col-xl-6">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="mb-0 fw-bold text-danger"><i class="fas fa-shopping-cart me-1"></i> Purchase Invoices</h6>
+                                    <span class="badge bg-danger text-white" id="purchaseCountBadge">0 Invoices</span>
+                                </div>
+                                <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                                    <table class="table table-hover table-bordered tax-table mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th>Invoice #</th>
+                                                <th>Date</th>
+                                                <th>Vendor</th>
+                                                <th class="text-end">Taxable Val</th>
+                                                <th class="text-end">GST</th>
+                                                <th class="text-end">WHT</th>
+                                                <th class="text-end">Total Tax</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="purchaseTaxTableBody"></tbody>
+                                        <tfoot id="purchaseTaxTableFoot"></tfoot>
+                                    </table>
+                                </div>
                             </div>
-                            <div class="table-responsive" style="max-height: 520px; overflow-y: auto;">
-                                <table class="table table-hover table-bordered tax-table mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Invoice #</th>
-                                            <th>Date</th>
-                                            <th>Customer</th>
-                                            <th class="text-end">S.Tax</th>
-                                            <th class="text-end">MRP Tax</th>
-                                            <th class="text-end">4% Tax</th>
-                                            <th class="text-end">236H</th>
-                                            <th class="text-end">Total Tax</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="saleTaxTableBody"></tbody>
-                                    <tfoot id="saleTaxTableFoot"></tfoot>
-                                </table>
+                            <div class="col-12 col-xl-6">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="mb-0 fw-bold text-success"><i class="fas fa-cash-register me-1"></i> Sale Invoices</h6>
+                                    <span class="badge bg-success text-white" id="saleCountBadge">0 Invoices</span>
+                                </div>
+                                <div class="table-responsive" style="max-height: 500px; overflow-y: auto;">
+                                    <table class="table table-hover table-bordered tax-table mb-0">
+                                        <thead>
+                                            <tr>
+                                                <th>Invoice #</th>
+                                                <th>Date</th>
+                                                <th>Customer</th>
+                                                <th class="text-end">Taxable Val</th>
+                                                <th class="text-end">S.Tax</th>
+                                                <th class="text-end">MRP</th>
+                                                <th class="text-end">4%</th>
+                                                <th class="text-end">236H</th>
+                                                <th class="text-end">Total Tax</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="saleTaxTableBody"></tbody>
+                                        <tfoot id="saleTaxTableFoot"></tfoot>
+                                    </table>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -314,60 +405,166 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#kpiNetGstDiff')
                 .text('Rs. ' + fmt(cmp.net_gst_diff))
                 .removeClass('text-primary text-danger text-success')
-                .addClass(cmp.net_gst_diff >= 0 ? 'text-success' : 'text-danger');
+                .addClass(cmp.net_gst_diff >= 0 ? 'text-danger' : 'text-success');
 
             $('#kpiNetTotalDiff').text('Rs. ' + fmt(cmp.net_total_tax_diff));
             if (cmp.net_total_tax_diff > 0) {
-                $('#kpiNetPositionBadge').html('<span class="text-danger">Output Tax > Input Tax (Net Payable)</span>');
+                $('#kpiNetPositionBadge').html('<span class="text-danger">Output > Input (Net Tax Payable)</span>');
             } else if (cmp.net_total_tax_diff < 0) {
-                $('#kpiNetPositionBadge').html('<span class="text-success">Input Tax > Output Tax (Excess Credit)</span>');
+                $('#kpiNetPositionBadge').html('<span class="text-success">Input > Output (Excess Tax Paid)</span>');
             } else {
                 $('#kpiNetPositionBadge').html('<span class="text-muted">Balanced (0.00)</span>');
             }
 
-            // Comparison Matrix
-            const cmpRows = [
-                {
-                    label: 'Sales Tax / GST (Standard + Retail/MRP + 4% Further)',
-                    pur: p.total_gst,
-                    sal: s.total_gst,
-                    diff: cmp.net_gst_diff
-                },
-                {
-                    label: 'Advance Income Tax / WHT (Purchase WHT vs Sale 236H)',
-                    pur: p.wht_amount,
-                    sal: s.adv_tax,
-                    diff: cmp.net_adv_wht_diff
-                },
-                {
-                    label: 'Total Tax (GST + Advance Tax / WHT)',
-                    pur: p.total_tax,
-                    sal: s.total_tax,
-                    diff: cmp.net_total_tax_diff,
-                    bold: true
-                }
-            ];
+            // 1. Taxation-Wise Breakdown
+            let tHtml = '';
+            let sumPurBase = 0, sumPurGst = 0, sumSalBase = 0, sumSalGst = 0, sumDiff = 0;
+            const taxRows = res.taxation_summary || [];
+            if (!taxRows.length) {
+                tHtml = '<tr><td colspan="6" class="text-center text-muted py-3">No taxation data found.</td></tr>';
+            } else {
+                taxRows.forEach(r => {
+                    sumPurBase += Number(r.pur_taxable_value || 0);
+                    sumPurGst += Number(r.pur_gst || 0);
+                    sumSalBase += Number(r.sale_taxable_value || 0);
+                    sumSalGst += Number(r.sale_gst || 0);
+                    sumDiff += Number(r.diff || 0);
+                    const diffCls = r.diff > 0 ? 'text-danger' : (r.diff < 0 ? 'text-success' : '');
+                    tHtml += `
+                        <tr>
+                            <td class="fw-bold">${esc(r.category)}</td>
+                            <td class="text-end">${fmt(r.pur_taxable_value)}</td>
+                            <td class="text-end text-danger fw-semibold">${fmt(r.pur_gst)}</td>
+                            <td class="text-end">${fmt(r.sale_taxable_value)}</td>
+                            <td class="text-end text-success fw-semibold">${fmt(r.sale_gst)}</td>
+                            <td class="text-end fw-bold ${diffCls}">${fmt(r.diff)}</td>
+                        </tr>
+                    `;
+                });
+            }
+            $('#taxationSummaryBody').html(tHtml);
+            $('#taxationSummaryFoot').html(`
+                <tr>
+                    <td>Total GST (All Categories)</td>
+                    <td class="text-end">${fmt(sumPurBase)}</td>
+                    <td class="text-end text-danger">${fmt(sumPurGst)}</td>
+                    <td class="text-end">${fmt(sumSalBase)}</td>
+                    <td class="text-end text-success">${fmt(sumSalGst)}</td>
+                    <td class="text-end ${sumDiff > 0 ? 'text-danger' : 'text-success'}">${fmt(sumDiff)}</td>
+                </tr>
+                <tr>
+                    <td>Advance Income Tax / WHT (Purchase WHT vs Sale 236H)</td>
+                    <td class="text-end">-</td>
+                    <td class="text-end text-danger">${fmt(p.wht_amount)}</td>
+                    <td class="text-end">-</td>
+                    <td class="text-end text-success">${fmt(s.adv_tax)}</td>
+                    <td class="text-end">${fmt(cmp.net_adv_wht_diff)}</td>
+                </tr>
+            `);
 
-            let cmpHtml = '';
-            cmpRows.forEach(r => {
-                const cls = r.bold ? 'table-light fw-bold' : '';
-                const diffCls = r.diff >= 0 ? 'text-success' : 'text-danger';
-                cmpHtml += `
-                    <tr class="${cls}">
-                        <td>${esc(r.label)}</td>
-                        <td class="text-end text-danger">Rs. ${fmt(r.pur)}</td>
-                        <td class="text-end text-success">Rs. ${fmt(r.sal)}</td>
-                        <td class="text-end ${diffCls}">Rs. ${fmt(r.diff)}</td>
-                    </tr>
-                `;
-            });
-            $('#taxComparisonBody').html(cmpHtml);
+            // 2. Item-Wise Comparison
+            const items = res.item_wise || [];
+            $('#itemCountBadge').text(items.length + ' Items');
+            let iHtml = '';
+            let iPurBase = 0, iPurDisc = 0, iPurTax = 0, iSalBase = 0, iSalDisc = 0, iSalTax = 0, iDiff = 0;
+            if (!items.length) {
+                iHtml = '<tr><td colspan="11" class="text-center text-muted py-4">No item-level records found.</td></tr>';
+            } else {
+                items.forEach(it => {
+                    iPurBase += Number(it.pur_taxable || 0);
+                    iPurDisc += Number(it.pur_discount || 0);
+                    iPurTax += Number(it.pur_tax || 0);
+                    iSalBase += Number(it.sale_taxable || 0);
+                    iSalDisc += Number(it.sale_discount || 0);
+                    iSalTax += Number(it.sale_tax || 0);
+                    iDiff += Number(it.tax_diff || 0);
+                    const dCls = it.tax_diff > 0 ? 'text-danger' : (it.tax_diff < 0 ? 'text-success' : '');
+                    iHtml += `
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">${esc(it.item_name)}</div>
+                                <small class="text-muted">${esc(it.item_code)}</small>
+                            </td>
+                            <td><span class="badge bg-light text-dark border">${esc(it.tax_category)}</span></td>
+                            <td class="text-end">${Number(it.pur_qty || 0)}</td>
+                            <td class="text-end">${fmt(it.pur_taxable)}</td>
+                            <td class="text-end">${fmt(it.pur_discount)}</td>
+                            <td class="text-end text-danger fw-semibold">${fmt(it.pur_tax)}</td>
+                            <td class="text-end">${Number(it.sale_qty || 0)}</td>
+                            <td class="text-end">${fmt(it.sale_taxable)}</td>
+                            <td class="text-end">${fmt(it.sale_discount)}</td>
+                            <td class="text-end text-success fw-semibold">${fmt(it.sale_tax)}</td>
+                            <td class="text-end fw-bold ${dCls}">${fmt(it.tax_diff)}</td>
+                        </tr>
+                    `;
+                });
+            }
+            $('#itemWiseBody').html(iHtml);
+            $('#itemWiseFoot').html(`
+                <tr>
+                    <td colspan="3">Total (${items.length} Items)</td>
+                    <td class="text-end">${fmt(iPurBase)}</td>
+                    <td class="text-end">${fmt(iPurDisc)}</td>
+                    <td class="text-end text-danger">${fmt(iPurTax)}</td>
+                    <td></td>
+                    <td class="text-end">${fmt(iSalBase)}</td>
+                    <td class="text-end">${fmt(iSalDisc)}</td>
+                    <td class="text-end text-success">${fmt(iSalTax)}</td>
+                    <td class="text-end ${iDiff > 0 ? 'text-danger' : 'text-success'}">${fmt(iDiff)}</td>
+                </tr>
+            `);
 
-            // Purchase Rows
+            // 3. Client-Wise Sale Tax
+            const clients = res.client_wise || [];
+            $('#clientCountBadge').text(clients.length + ' Clients');
+            let cHtml = '';
+            let cBase = 0, cSt = 0, cMrp = 0, cFur = 0, cAdv = 0, cTot = 0, cNet = 0;
+            if (!clients.length) {
+                cHtml = '<tr><td colspan="10" class="text-center text-muted py-4">No client sale records found.</td></tr>';
+            } else {
+                clients.forEach(c => {
+                    cBase += Number(c.taxable_value || 0);
+                    cSt += Number(c.sales_tax || 0);
+                    cMrp += Number(c.mrp_tax || 0);
+                    cFur += Number(c.further_tax || 0);
+                    cAdv += Number(c.adv_tax || 0);
+                    cTot += Number(c.total_tax || 0);
+                    cNet += Number(c.net_amount || 0);
+                    cHtml += `
+                        <tr>
+                            <td class="fw-semibold">${esc(c.customer_name)}</td>
+                            <td class="text-center">${esc(c.filer_type)}</td>
+                            <td class="text-center">${c.invoices}</td>
+                            <td class="text-end">${fmt(c.taxable_value)}</td>
+                            <td class="text-end">${fmt(c.sales_tax)}</td>
+                            <td class="text-end">${fmt(c.mrp_tax)}</td>
+                            <td class="text-end">${fmt(c.further_tax)}</td>
+                            <td class="text-end">${fmt(c.adv_tax)}</td>
+                            <td class="text-end fw-bold text-success">${fmt(c.total_tax)}</td>
+                            <td class="text-end fw-semibold">${fmt(c.net_amount)}</td>
+                        </tr>
+                    `;
+                });
+            }
+            $('#clientWiseBody').html(cHtml);
+            $('#clientWiseFoot').html(`
+                <tr>
+                    <td colspan="3">Total (${clients.length} Clients)</td>
+                    <td class="text-end">${fmt(cBase)}</td>
+                    <td class="text-end">${fmt(cSt)}</td>
+                    <td class="text-end">${fmt(cMrp)}</td>
+                    <td class="text-end">${fmt(cFur)}</td>
+                    <td class="text-end">${fmt(cAdv)}</td>
+                    <td class="text-end text-success">${fmt(cTot)}</td>
+                    <td class="text-end">${fmt(cNet)}</td>
+                </tr>
+            `);
+
+            // 4. Purchase Invoices
             $('#purchaseCountBadge').text(p.count + ' Invoices');
             let pHtml = '';
             if (!res.purchases.length) {
-                pHtml = '<tr><td colspan="7" class="text-center text-muted py-4">No purchase records found for selected filters.</td></tr>';
+                pHtml = '<tr><td colspan="7" class="text-center text-muted py-4">No purchase records found.</td></tr>';
             } else {
                 res.purchases.forEach(row => {
                     pHtml += `
@@ -375,7 +572,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <td><a href="${esc(row.invoice_url)}" target="_blank" class="fw-bold text-primary text-decoration-none">${esc(row.invoice_no)}</a></td>
                             <td>${esc(row.date)}</td>
                             <td>${esc(row.vendor_name)}</td>
-                            <td class="text-end">${fmt(row.exclusive_gst)}</td>
+                            <td class="text-end">${fmt(row.taxable_value)}</td>
                             <td class="text-end">${fmt(row.total_gst)}</td>
                             <td class="text-end">${fmt(row.wht_amount)}</td>
                             <td class="text-end fw-bold text-danger">${fmt(row.total_tax)}</td>
@@ -387,18 +584,18 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#purchaseTaxTableFoot').html(`
                 <tr>
                     <td colspan="3">Total (${p.count})</td>
-                    <td class="text-end">${fmt(p.exclusive_gst)}</td>
+                    <td class="text-end">${fmt(p.taxable_value)}</td>
                     <td class="text-end">${fmt(p.total_gst)}</td>
                     <td class="text-end">${fmt(p.wht_amount)}</td>
                     <td class="text-end text-danger">${fmt(p.total_tax)}</td>
                 </tr>
             `);
 
-            // Sale Rows
+            // 5. Sale Invoices
             $('#saleCountBadge').text(s.count + ' Invoices');
             let sHtml = '';
             if (!res.sales.length) {
-                sHtml = '<tr><td colspan="8" class="text-center text-muted py-4">No sale records found for selected filters.</td></tr>';
+                sHtml = '<tr><td colspan="9" class="text-center text-muted py-4">No sale records found.</td></tr>';
             } else {
                 res.sales.forEach(row => {
                     sHtml += `
@@ -406,6 +603,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             <td><a href="${esc(row.invoice_url)}" target="_blank" class="fw-bold text-primary text-decoration-none">${esc(row.invoice_no)}</a></td>
                             <td>${esc(row.date)}</td>
                             <td>${esc(row.customer_name)}</td>
+                            <td class="text-end">${fmt(row.taxable_value)}</td>
                             <td class="text-end">${fmt(row.sales_tax)}</td>
                             <td class="text-end">${fmt(row.mrp_tax)}</td>
                             <td class="text-end">${fmt(row.further_tax)}</td>
@@ -419,6 +617,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#saleTaxTableFoot').html(`
                 <tr>
                     <td colspan="3">Total (${s.count})</td>
+                    <td class="text-end">${fmt(s.taxable_value)}</td>
                     <td class="text-end">${fmt(s.sales_tax)}</td>
                     <td class="text-end">${fmt(s.mrp_tax)}</td>
                     <td class="text-end">${fmt(s.further_tax)}</td>
@@ -437,12 +636,15 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnExportTaxCsv').on('click', function() {
         if (!lastReportData) return;
         const lines = [];
-        lines.push(['Type', 'Invoice No', 'Date', 'Party', 'Status', 'Taxable/Excl GST', 'GST / Sales Tax', 'MRP Tax', 'Further Tax 4%', 'Adv / WHT', 'Total Tax', 'Net Bill'].join(','));
-        lastReportData.purchases.forEach(r => {
-            lines.push(['Purchase', `"${r.invoice_no}"`, `"${r.date}"`, `"${r.vendor_name}"`, `"${r.status}"`, r.exclusive_gst, r.total_gst, 0, 0, r.wht_amount, r.total_tax, r.net_amount].join(','));
+        lines.push(['Section', 'Name / Invoice', 'Taxation / Date', 'Party / Code', 'Taxable Value', 'GST / S.Tax', 'MRP Tax', '4% Further', 'Adv / WHT', 'Total Tax', 'Net / Diff'].join(','));
+        (lastReportData.taxation_summary || []).forEach(r => {
+            lines.push(['Taxation Summary', `"${r.category}"`, '', '', `Pur:${r.pur_taxable_value} / Sal:${r.sale_taxable_value}`, `Pur:${r.pur_gst} / Sal:${r.sale_gst}`, '', '', '', '', r.diff].join(','));
         });
-        lastReportData.sales.forEach(r => {
-            lines.push(['Sale', `"${r.invoice_no}"`, `"${r.date}"`, `"${r.customer_name}"`, `"${r.status}"`, r.gross_amount, r.sales_tax, r.mrp_tax, r.further_tax, r.adv_tax, r.total_tax, r.net_amount].join(','));
+        (lastReportData.item_wise || []).forEach(it => {
+            lines.push(['Item Wise', `"${it.item_name}"`, `"${it.tax_category}"`, `"${it.item_code}"`, `Pur:${it.pur_taxable} / Sal:${it.sale_taxable}`, `Pur:${it.pur_tax} / Sal:${it.sale_st_mrp}`, '', it.sale_further, it.sale_adv, '', it.tax_diff].join(','));
+        });
+        (lastReportData.client_wise || []).forEach(c => {
+            lines.push(['Client Wise', `"${c.customer_name}"`, `"${c.filer_type}"`, `Invoices:${c.invoices}`, c.taxable_value, c.sales_tax, c.mrp_tax, c.further_tax, c.adv_tax, c.total_tax, c.net_amount].join(','));
         });
         const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);

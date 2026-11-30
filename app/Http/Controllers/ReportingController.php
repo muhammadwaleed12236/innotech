@@ -5230,7 +5230,7 @@ class ReportingController extends Controller
     }
 
     /**
-     * AJAX Data for Purchase vs Sale Tax Report
+     * AJAX Data for Purchase vs Sale Tax Report (Taxation-wise, Item-wise, Client-wise, Invoice-wise)
      */
     public function fetchTaxReport(Request $request)
     {
@@ -5243,8 +5243,40 @@ class ReportingController extends Controller
 
         $isSuperAdmin = auth()->user() && method_exists(auth()->user(), 'isSuperAdmin') && auth()->user()->isSuperAdmin();
 
-        // 1. Purchase Taxes Query
-        $purchaseQuery = \App\Models\Purchase::with(['vendor:id,name'])
+        $classifyTaxCategory = function ($taxType, $isThirdSchedule = false, $rate = 0.0, $mrpTax = 0.0, $stTax = 0.0) {
+            if ($taxType) {
+                $title = strtoupper(trim((string) $taxType->title));
+                if (str_contains($title, 'EXEMPT')) {
+                    return 'EXEMPT ITEMS (0%)';
+                }
+                if (str_contains($title, 'REDUCED')) {
+                    return 'REDUCED RATE ITEMS (' . rtrim(rtrim(number_format((float) ($taxType->st_purchase_rate ?: $taxType->st_sale_rate ?: $rate), 2), '0'), '.') . '%)';
+                }
+                if (str_contains($title, 'NON THIRD') || str_contains($title, 'NON-THIRD')) {
+                    return 'NON-THIRD SCHEDULE ITEMS';
+                }
+                if (str_contains($title, 'THIRD') || $taxType->isThirdSchedule()) {
+                    return 'THIRD SCHEDULE ITEMS (MRP)';
+                }
+
+                return $taxType->title;
+            }
+
+            if ($isThirdSchedule || $mrpTax > 0) {
+                return 'THIRD SCHEDULE ITEMS (MRP)';
+            }
+            if ($rate > 0 && $rate < 18) {
+                return 'REDUCED RATE ITEMS (' . rtrim(rtrim(number_format($rate, 2), '0'), '.') . '%)';
+            }
+            if ($stTax > 0 || $rate >= 18) {
+                return 'NON-THIRD SCHEDULE ITEMS';
+            }
+
+            return 'EXEMPT ITEMS (0%)';
+        };
+
+        // 1. Purchase Query (with items + product + taxType)
+        $purchaseQuery = \App\Models\Purchase::with(['vendor:id,name', 'items.product:id,item_name,item_code,tax_type_id,is_third_schedule', 'items.product.taxType', 'items.taxType'])
             ->whereDate('purchase_date', '>=', $startDate)
             ->whereDate('purchase_date', '<=', $endDate);
 
@@ -5264,6 +5296,7 @@ class ReportingController extends Controller
         $pTotals = [
             'count' => 0,
             'exclusive_gst' => 0.0,
+            'taxable_value' => 0.0,
             'st_retail' => 0.0,
             'st_trade' => 0.0,
             'total_gst' => 0.0,
@@ -5271,6 +5304,45 @@ class ReportingController extends Controller
             'total_tax' => 0.0,
             'net_amount' => 0.0,
         ];
+
+        $taxationMap = [];
+        $itemMap = [];
+
+        $initTaxBucket = function ($catName) use (&$taxationMap) {
+            if (! isset($taxationMap[$catName])) {
+                $taxationMap[$catName] = [
+                    'category' => $catName,
+                    'pur_taxable_value' => 0.0,
+                    'pur_gst' => 0.0,
+                    'sale_taxable_value' => 0.0,
+                    'sale_gst' => 0.0,
+                    'diff' => 0.0,
+                ];
+            }
+        };
+
+        $initItemRow = function ($prodId, $itemName, $itemCode, $taxCat) use (&$itemMap) {
+            if (! isset($itemMap[$prodId])) {
+                $itemMap[$prodId] = [
+                    'product_id' => $prodId,
+                    'item_code' => $itemCode,
+                    'item_name' => $itemName,
+                    'tax_category' => $taxCat,
+                    'pur_qty' => 0.0,
+                    'pur_taxable' => 0.0,
+                    'pur_discount' => 0.0,
+                    'pur_tax' => 0.0,
+                    'sale_qty' => 0.0,
+                    'sale_taxable' => 0.0,
+                    'sale_discount' => 0.0,
+                    'sale_st_mrp' => 0.0,
+                    'sale_further' => 0.0,
+                    'sale_adv' => 0.0,
+                    'sale_tax' => 0.0,
+                    'tax_diff' => 0.0,
+                ];
+            }
+        };
 
         foreach ($purchases as $p) {
             $stRetail = (float) ($p->total_sales_tax_on_retail ?? 0);
@@ -5284,8 +5356,44 @@ class ReportingController extends Controller
             $exclGst = (float) ($p->total_exclusive_gst ?? 0);
             $netAmt = (float) ($p->net_amount ?? 0);
 
+            $invTaxableBase = 0.0;
+            foreach ($p->items as $pi) {
+                $tt = $pi->taxType ?? ($pi->product->taxType ?? null);
+                $is3rd = (bool) ($pi->is_third_schedule || ($pi->product->is_third_schedule ?? false) || (float) ($pi->sales_tax_on_retail ?? 0) > 0);
+                $rate = (float) ($pi->gst_percent ?? 0);
+                $itemGst = (float) ($pi->gst_amount ?? 0);
+                if ($itemGst == 0.0) {
+                    $itemGst = (float) ($pi->sales_tax_on_retail ?? 0) + (float) ($pi->sales_tax_on_trade ?? 0);
+                }
+                // For Third Schedule, tax is applied on Retail Value; otherwise on Value After Discount / Excl GST
+                $baseVal = $is3rd
+                    ? (float) ($pi->retail_value ?: $pi->value_after_discount ?: $pi->exclusive_gst_amount ?: 0)
+                    : (float) ($pi->value_after_discount ?: $pi->exclusive_gst_amount ?: $pi->trade_value ?: 0);
+
+                $invTaxableBase += $baseVal;
+                $taxCat = $classifyTaxCategory($tt, $is3rd, $rate, (float) ($pi->sales_tax_on_retail ?? 0), $itemGst);
+
+                $initTaxBucket($taxCat);
+                $taxationMap[$taxCat]['pur_taxable_value'] += $baseVal;
+                $taxationMap[$taxCat]['pur_gst'] += $itemGst;
+
+                if ($pi->product_id) {
+                    $pName = $pi->product->item_name ?? ('Item #' . $pi->product_id);
+                    $pCode = $pi->product->item_code ?? '-';
+                    $initItemRow($pi->product_id, $pName, $pCode, $taxCat);
+                    $itemMap[$pi->product_id]['pur_qty'] += (float) ($pi->qty ?? 0);
+                    $itemMap[$pi->product_id]['pur_taxable'] += $baseVal;
+                    $itemMap[$pi->product_id]['pur_discount'] += (float) ($pi->item_discount ?? 0) + (float) ($pi->company_disc_amount ?? 0) + (float) ($pi->our_disc_amount ?? 0);
+                    $itemMap[$pi->product_id]['pur_tax'] += $itemGst;
+                }
+            }
+            if ($invTaxableBase <= 0) {
+                $invTaxableBase = $exclGst;
+            }
+
             $pTotals['count']++;
             $pTotals['exclusive_gst'] += $exclGst;
+            $pTotals['taxable_value'] += $invTaxableBase;
             $pTotals['st_retail'] += $stRetail;
             $pTotals['st_trade'] += $stTrade;
             $pTotals['total_gst'] += $gst;
@@ -5299,6 +5407,7 @@ class ReportingController extends Controller
                 'date' => $p->purchase_date ? \Carbon\Carbon::parse($p->purchase_date)->format('d-M-Y') : '-',
                 'vendor_name' => $p->vendor->name ?? 'N/A',
                 'status' => ucfirst((string) ($p->status_purchase ?? 'draft')),
+                'taxable_value' => round($invTaxableBase, 2),
                 'exclusive_gst' => round($exclGst, 2),
                 'st_retail' => round($stRetail, 2),
                 'st_trade' => round($stTrade, 2),
@@ -5310,8 +5419,8 @@ class ReportingController extends Controller
             ];
         }
 
-        // 2. Sale Taxes Query
-        $saleQuery = \App\Models\Sale::with(['customer_relation:id,customer_name,filer_type'])
+        // 2. Sale Query (with items + product + taxType + customer)
+        $saleQuery = \App\Models\Sale::with(['customer_relation:id,customer_name,filer_type', 'items.product:id,item_name,item_code,tax_type_id,is_third_schedule,retail_price', 'items.product.taxType'])
             ->whereDate('created_at', '>=', $startDate)
             ->whereDate('created_at', '<=', $endDate);
 
@@ -5328,9 +5437,11 @@ class ReportingController extends Controller
         $sales = $saleQuery->orderByDesc('created_at')->orderByDesc('id')->get();
 
         $saleRows = [];
+        $clientMap = [];
         $sTotals = [
             'count' => 0,
             'gross_amount' => 0.0,
+            'taxable_value' => 0.0,
             'sales_tax' => 0.0,
             'mrp_tax' => 0.0,
             'further_tax' => 0.0,
@@ -5350,8 +5461,57 @@ class ReportingController extends Controller
             $gross = (float) ($s->total_gross ?? $s->total_exclusive_gst ?? 0);
             $net = (float) ($s->total_net ?? 0);
 
+            $saleInvTaxable = 0.0;
+            foreach ($s->items as $si) {
+                $prod = $si->product;
+                $tt = $prod ? $prod->taxType : null;
+                $is3rd = (bool) (($prod->is_third_schedule ?? false) || (float) ($si->mrp_amount ?? 0) > 0);
+                $rate = (float) ($si->sales_tax_percent ?? 0);
+                $siSt = (float) ($si->sales_tax_amount ?? 0);
+                $siMrp = (float) ($si->mrp_amount ?? 0);
+                $siFurther = (float) ($si->further_tax_amount ?? 0);
+                $siAdv = (float) ($si->adv_tax_amount ?? 0);
+                $siGst = $siSt + $siMrp + $siFurther;
+
+                $qtyVal = (float) ($si->total_pieces ?: $si->qty ?: 0);
+                $discVal = (float) ($si->discount_amount ?? 0) + (float) ($si->trade_activity ?? 0);
+                $itemGross = (float) ($si->gross_amount ?: ($qtyVal * (float) ($si->price ?? 0)));
+                // Base value on which Sale Tax was calculated
+                if ((float) ($si->exclusive_gst_amount ?? 0) > 0) {
+                    $baseVal = (float) $si->exclusive_gst_amount;
+                } elseif ($is3rd && $prod && (float) ($prod->retail_price ?? 0) > 0 && $qtyVal > 0) {
+                    $baseVal = $qtyVal * (float) $prod->retail_price;
+                } else {
+                    $baseVal = max(0, $itemGross - $discVal);
+                }
+
+                $saleInvTaxable += $baseVal;
+                $taxCat = $classifyTaxCategory($tt, $is3rd, $rate, $siMrp, $siSt);
+
+                $initTaxBucket($taxCat);
+                $taxationMap[$taxCat]['sale_taxable_value'] += $baseVal;
+                $taxationMap[$taxCat]['sale_gst'] += $siGst;
+
+                if ($si->product_id) {
+                    $pName = $prod->item_name ?? ('Item #' . $si->product_id);
+                    $pCode = $prod->item_code ?? '-';
+                    $initItemRow($si->product_id, $pName, $pCode, $taxCat);
+                    $itemMap[$si->product_id]['sale_qty'] += $qtyVal;
+                    $itemMap[$si->product_id]['sale_taxable'] += $baseVal;
+                    $itemMap[$si->product_id]['sale_discount'] += $discVal;
+                    $itemMap[$si->product_id]['sale_st_mrp'] += ($siSt + $siMrp);
+                    $itemMap[$si->product_id]['sale_further'] += $siFurther;
+                    $itemMap[$si->product_id]['sale_adv'] += $siAdv;
+                    $itemMap[$si->product_id]['sale_tax'] += ($siGst + $siAdv);
+                }
+            }
+            if ($saleInvTaxable <= 0) {
+                $saleInvTaxable = (float) ($s->total_exclusive_gst ?: max(0, $gross - (float) ($s->total_extradiscount ?? 0)));
+            }
+
             $sTotals['count']++;
             $sTotals['gross_amount'] += $gross;
+            $sTotals['taxable_value'] += $saleInvTaxable;
             $sTotals['sales_tax'] += $st;
             $sTotals['mrp_tax'] += $mrpTax;
             $sTotals['further_tax'] += $furtherTax;
@@ -5360,13 +5520,40 @@ class ReportingController extends Controller
             $sTotals['total_tax'] += $rowTotalTax;
             $sTotals['net_amount'] += $net;
 
+            $custName = $s->customer_relation->customer_name ?? ($s->walkin_name ?: 'Walk-in');
+            $filerType = $s->customer_relation->filer_type ?? '-';
+            $custKey = $s->customer_id ? ('C-' . $s->customer_id) : ('W-' . strtolower($custName));
+            if (! isset($clientMap[$custKey])) {
+                $clientMap[$custKey] = [
+                    'customer_name' => $custName,
+                    'filer_type' => $filerType,
+                    'invoices' => 0,
+                    'taxable_value' => 0.0,
+                    'sales_tax' => 0.0,
+                    'mrp_tax' => 0.0,
+                    'further_tax' => 0.0,
+                    'adv_tax' => 0.0,
+                    'total_tax' => 0.0,
+                    'net_amount' => 0.0,
+                ];
+            }
+            $clientMap[$custKey]['invoices']++;
+            $clientMap[$custKey]['taxable_value'] += $saleInvTaxable;
+            $clientMap[$custKey]['sales_tax'] += $st;
+            $clientMap[$custKey]['mrp_tax'] += $mrpTax;
+            $clientMap[$custKey]['further_tax'] += $furtherTax;
+            $clientMap[$custKey]['adv_tax'] += $advTax;
+            $clientMap[$custKey]['total_tax'] += $rowTotalTax;
+            $clientMap[$custKey]['net_amount'] += $net;
+
             $saleRows[] = [
                 'id' => $s->id,
                 'invoice_no' => $s->invoice_no ?? ('INV-' . $s->id),
                 'date' => $s->created_at ? $s->created_at->format('d-M-Y') : '-',
-                'customer_name' => $s->customer_relation->customer_name ?? ($s->walkin_name ?: 'Walk-in'),
-                'filer_type' => $s->customer_relation->filer_type ?? '-',
+                'customer_name' => $custName,
+                'filer_type' => $filerType,
                 'status' => ucfirst((string) ($s->sale_status ?? 'booked')),
+                'taxable_value' => round($saleInvTaxable, 2),
                 'gross_amount' => round($gross, 2),
                 'sales_tax' => round($st, 2),
                 'mrp_tax' => round($mrpTax, 2),
@@ -5378,6 +5565,44 @@ class ReportingController extends Controller
                 'invoice_url' => route('sales.invoice', $s->id),
             ];
         }
+
+        // Finalize Taxation Summary
+        $taxationSummary = [];
+        foreach ($taxationMap as $row) {
+            $row['pur_taxable_value'] = round($row['pur_taxable_value'], 2);
+            $row['pur_gst'] = round($row['pur_gst'], 2);
+            $row['sale_taxable_value'] = round($row['sale_taxable_value'], 2);
+            $row['sale_gst'] = round($row['sale_gst'], 2);
+            $row['diff'] = round($row['sale_gst'] - $row['pur_gst'], 2);
+            $taxationSummary[] = $row;
+        }
+
+        // Finalize Item-wise comparison
+        $itemWise = [];
+        foreach ($itemMap as $row) {
+            $row['pur_taxable'] = round($row['pur_taxable'], 2);
+            $row['pur_discount'] = round($row['pur_discount'], 2);
+            $row['pur_tax'] = round($row['pur_tax'], 2);
+            $row['sale_taxable'] = round($row['sale_taxable'], 2);
+            $row['sale_discount'] = round($row['sale_discount'], 2);
+            $row['sale_st_mrp'] = round($row['sale_st_mrp'], 2);
+            $row['sale_further'] = round($row['sale_further'], 2);
+            $row['sale_adv'] = round($row['sale_adv'], 2);
+            $row['sale_tax'] = round($row['sale_tax'], 2);
+            $row['tax_diff'] = round($row['sale_tax'] - $row['pur_tax'], 2);
+            $itemWise[] = $row;
+        }
+        usort($itemWise, fn ($a, $b) => abs($b['tax_diff']) <=> abs($a['tax_diff']));
+
+        // Finalize Client-wise sale tax
+        $clientWise = array_values(array_map(function ($c) {
+            foreach (['taxable_value', 'sales_tax', 'mrp_tax', 'further_tax', 'adv_tax', 'total_tax', 'net_amount'] as $f) {
+                $c[$f] = round($c[$f], 2);
+            }
+
+            return $c;
+        }, $clientMap));
+        usort($clientWise, fn ($a, $b) => $b['total_tax'] <=> $a['total_tax']);
 
         // Round totals
         foreach ($pTotals as $k => $v) {
@@ -5403,6 +5628,9 @@ class ReportingController extends Controller
             'purchase_totals' => $pTotals,
             'sale_totals' => $sTotals,
             'comparison' => $comparison,
+            'taxation_summary' => $taxationSummary,
+            'item_wise' => $itemWise,
+            'client_wise' => $clientWise,
             'purchases' => $purchaseRows,
             'sales' => $saleRows,
         ]);
