@@ -22,6 +22,7 @@ class SaleReturn extends Model
         'walkin_name',
         'warehouse_id',
         'return_date',
+        'return_type',
         'bill_amount',
         'item_discount',
         'total_reg_discount',

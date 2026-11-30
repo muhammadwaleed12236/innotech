@@ -14,6 +14,7 @@ class SaleReturnItem extends Model
         'product_id',
         'is_manual',
         'product_name',
+        'return_type',
         'vendor_id',
         'purchase_price',
         'color',

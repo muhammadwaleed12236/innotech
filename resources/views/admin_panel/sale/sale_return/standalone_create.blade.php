@@ -390,6 +390,19 @@
                                 <input type="text" name="return_invoice" id="returnInvoiceInput" class="form-control form-control-sm text-center fw-bold bg-light font-monospace text-danger" value="{{ $nextInvoiceNumber ?? 'SR-0001' }}" readonly style="width: 110px; height: 36px;">
                             </div>
 
+                            {{-- Return Stock Type (Fresh vs Damage/Expired) --}}
+                            <div class="d-flex align-items-center gap-1">
+                                <label class="field-label mb-0 text-dark fw-bold" style="font-size: 11px;">Return Type:</label>
+                                <select name="return_type" id="returnTypeSelect" class="form-select form-select-sm fw-bold border-danger" style="width: 195px; height: 36px;">
+                                    <option value="fresh" selected>Fresh (Sellable - Add to Stock)</option>
+                                    <option value="damage">Damage (Separate Stock)</option>
+                                    <option value="expired">Expired (Separate Stock)</option>
+                                    <option value="near_expiry">Near Expiry (Separate Stock)</option>
+                                    <option value="defective">Defective (Separate Stock)</option>
+                                </select>
+                                <span id="returnTypeHintBadge" class="badge bg-success text-white px-2 py-1" style="font-size: 10.5px;">Sellable Stock</span>
+                            </div>
+
                             {{-- Receiving Warehouse --}}
                             <div class="d-flex align-items-center gap-1">
                                 <label class="field-label mb-0 text-dark fw-bold" style="font-size: 11px;">Receiving WH:</label>
@@ -1220,6 +1233,17 @@ $(document).ready(function() {
                 });
             }
         });
+    });
+
+    // Return Type hint badge toggle
+    $('#returnTypeSelect').on('change', function() {
+        const val = $(this).val();
+        const badge = $('#returnTypeHintBadge');
+        if (val === 'fresh') {
+            badge.removeClass('bg-danger bg-warning text-dark').addClass('bg-success text-white').text('Sellable Stock');
+        } else {
+            badge.removeClass('bg-success').addClass('bg-danger text-white').text('Separate Non-Sellable Stock');
+        }
     });
 
     // Reset button

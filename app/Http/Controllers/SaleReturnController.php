@@ -186,6 +186,8 @@ class SaleReturnController extends Controller
             'item_disc' => 'nullable|array',
             'extra_discount' => 'nullable|numeric|min:0',
             'return_reason' => 'nullable|string',
+            'return_type' => 'nullable|in:fresh,damage,expired,near_expiry,defective',
+            'item_return_type' => 'nullable|array',
             'remarks' => 'nullable|string',
             'payment_account_id' => 'nullable|array',
             'payment_amount' => 'nullable|array',
@@ -238,6 +240,10 @@ class SaleReturnController extends Controller
 
             $returnDate = $request->return_date ?: ($request->sale_date ?: date('Y-m-d'));
             $remarksText = $request->return_reason ?: ($request->remarks ?: ($request->reference ?: null));
+            $headerReturnType = $request->input('return_type', 'fresh');
+            if (! in_array($headerReturnType, ['fresh', 'damage', 'expired', 'near_expiry', 'defective'], true)) {
+                $headerReturnType = 'fresh';
+            }
 
             // Create Sale Return Header
             $return = SaleReturn::create([
@@ -250,6 +256,7 @@ class SaleReturnController extends Controller
                 'walkin_name' => $isWalkin ? ($request->walkin_name ?: 'Walk-in Customer') : null,
                 'warehouse_id' => $whId,
                 'return_date' => $returnDate,
+                'return_type' => $headerReturnType,
                 'remarks' => $remarksText,
                 'status' => 'posted',
             ]);
@@ -350,11 +357,17 @@ class SaleReturnController extends Controller
                     $netLineTotal = $lineTotal - $itemDisc;
                 }
 
+                $itemReturnType = $request->input("item_return_type.{$idx}", $headerReturnType);
+                if (! in_array($itemReturnType, ['fresh', 'damage', 'expired', 'near_expiry', 'defective'], true)) {
+                    $itemReturnType = $headerReturnType;
+                }
+
                 // Create Return Item
-                SaleReturnItem::create([
+                $returnItem = SaleReturnItem::create([
                     'sale_return_id' => $return->id,
                     'product_id' => $productId,
                     'product_name' => $product->item_name ?? $product->product_name ?? 'Product',
+                    'return_type' => $itemReturnType,
                     'color' => $request->color[$idx] ?? null,
                     'warehouse_id' => $whId,
                     'qty' => $qty,
@@ -392,61 +405,78 @@ class SaleReturnController extends Controller
                     }
                 }
 
-                // Update Stock (INCREMENT - goods coming back to warehouse)
-                $stock = WarehouseStock::where('warehouse_id', $whId)
-                    ->where('product_id', $productId)
-                    ->lockForUpdate()
-                    ->first();
+                // Fresh items go into sellable WarehouseStock; Damage/Expired/etc. are managed separately in DamagedReturnStock
+                if ($itemReturnType === 'fresh') {
+                    // Update Stock (INCREMENT - goods coming back to sellable warehouse)
+                    $stock = WarehouseStock::where('warehouse_id', $whId)
+                        ->where('product_id', $productId)
+                        ->lockForUpdate()
+                        ->first();
 
-                if ($stock) {
-                    $currentTotalPieces = $stock->total_pieces;
-                    if ($currentTotalPieces == 0 && $stock->quantity > 0) {
-                        $currentTotalPieces = $stock->quantity * $ppb;
+                    if ($stock) {
+                        $currentTotalPieces = $stock->total_pieces;
+                        if ($currentTotalPieces == 0 && $stock->quantity > 0) {
+                            $currentTotalPieces = $stock->quantity * $ppb;
+                        }
+                        $newTotalPieces = $currentTotalPieces + $stockQty;
+
+                        $stock->total_pieces = $newTotalPieces;
+                        $stock->quantity = $newTotalPieces / $ppb;
+                        $stock->save();
+                    } else {
+                        WarehouseStock::create([
+                            'warehouse_id' => $whId,
+                            'product_id' => $productId,
+                            'total_pieces' => $stockQty,
+                            'quantity' => $stockQty / $ppb,
+                            'price' => 0
+                        ]);
                     }
-                    $newTotalPieces = $currentTotalPieces + $stockQty;
-                    
-                    $stock->total_pieces = $newTotalPieces;
-                    $stock->quantity = $newTotalPieces / $ppb;
-                    $stock->save();
-                } else {
-                    // Create new stock entry
-                    WarehouseStock::create([
-                        'warehouse_id' => $whId,
-                        'product_id' => $productId,
-                        'total_pieces' => $stockQty,
-                        'quantity' => $stockQty / $ppb,
-                        'price' => 0
-                    ]);
-                }
 
-                // Restore serials back to available in the return warehouse if original sale had serials
-                if ($sale) {
-                    $origItem = $sale->items->where('product_id', $productId)->first();
-                    if ($origItem && !empty($origItem->serials)) {
-                        $serialsArr = is_string($origItem->serials) ? json_decode($origItem->serials, true) : (array) $origItem->serials;
-                        if (is_array($serialsArr) && count($serialsArr) > 0) {
-                            $toRestore = array_slice($serialsArr, 0, (int) $stockQty);
-                            \App\Models\ProductSerial::where('product_id', $productId)
-                                ->whereIn('serial_number', $toRestore)
-                                ->update([
-                                    'status' => 'available',
-                                    'warehouse_id' => $whId,
-                                ]);
+                    // Restore serials back to available in the return warehouse if original sale had serials
+                    if ($sale) {
+                        $origItem = $sale->items->where('product_id', $productId)->first();
+                        if ($origItem && !empty($origItem->serials)) {
+                            $serialsArr = is_string($origItem->serials) ? json_decode($origItem->serials, true) : (array) $origItem->serials;
+                            if (is_array($serialsArr) && count($serialsArr) > 0) {
+                                $toRestore = array_slice($serialsArr, 0, (int) $stockQty);
+                                \App\Models\ProductSerial::where('product_id', $productId)
+                                    ->whereIn('serial_number', $toRestore)
+                                    ->update([
+                                        'status' => 'available',
+                                        'warehouse_id' => $whId,
+                                    ]);
+                            }
                         }
                     }
-                }
 
-                // Stock Movement (IN - goods returned to warehouse)
-                $movements[] = [
-                    'product_id' => $productId,
-                    'type' => 'in',
-                    'qty' => $stockQty,
-                    'ref_type' => 'SALE_RETURN',
-                    'ref_id' => $return->id,
-                    'note' => "Return #{$nextInvoice}",
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ];
+                    // Stock Movement (IN - sellable fresh goods returned to warehouse)
+                    $movements[] = [
+                        'product_id' => $productId,
+                        'type' => 'in',
+                        'qty' => $stockQty,
+                        'ref_type' => 'SALE_RETURN',
+                        'ref_id' => $return->id,
+                        'note' => "Return (Fresh - Sellable) #{$nextInvoice}",
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                } else {
+                    \App\Models\DamagedReturnStock::create([
+                        'branch_id' => $return->branch_id,
+                        'sale_return_id' => $return->id,
+                        'sale_return_item_id' => $returnItem->id,
+                        'product_id' => $productId,
+                        'warehouse_id' => $whId,
+                        'customer_id' => $customerId,
+                        'return_type' => $itemReturnType,
+                        'qty' => $stockQty,
+                        'unit_price' => $price,
+                        'total_value' => $netLineTotal,
+                        'status' => 'pending',
+                        'notes' => $remarksText,
+                    ]);
+                }
 
                 $subtotal += $lineTotal;
                 $totalItemDiscount += $itemDisc;
@@ -621,5 +651,96 @@ class SaleReturnController extends Controller
     {
         $return = SaleReturn::with(['customer', 'sale', 'items.product'])->findOrFail($id);
         return view('admin_panel.sale.sale_return.show', compact('return'));
+    }
+
+    /**
+     * Separate Damaged / Expired / Defective Return Stock Management Page
+     */
+    public function damagedStockIndex(Request $request)
+    {
+        $query = \App\Models\DamagedReturnStock::with(['product:id,item_name,item_code', 'customer:id,customer_name', 'warehouse:id,warehouse_name', 'saleReturn:id,return_invoice,return_date'])
+            ->latest('id');
+
+        if ($request->filled('return_type')) {
+            $query->where('return_type', $request->input('return_type'));
+        }
+        if ($request->filled('status')) {
+            $query->where('status', $request->input('status'));
+        }
+        if ($request->filled('search')) {
+            $s = trim($request->input('search'));
+            $query->whereHas('product', function ($q) use ($s) {
+                $q->where('item_name', 'like', "%{$s}%")->orWhere('item_code', 'like', "%{$s}%");
+            });
+        }
+
+        $items = $query->get();
+
+        $summary = [
+            'damage_qty' => $items->where('return_type', 'damage')->sum('qty'),
+            'damage_val' => $items->where('return_type', 'damage')->sum('total_value'),
+            'expired_qty' => $items->where('return_type', 'expired')->sum('qty'),
+            'expired_val' => $items->where('return_type', 'expired')->sum('total_value'),
+            'other_qty' => $items->whereIn('return_type', ['near_expiry', 'defective'])->sum('qty'),
+            'other_val' => $items->whereIn('return_type', ['near_expiry', 'defective'])->sum('total_value'),
+            'pending_val' => $items->where('status', 'pending')->sum('total_value'),
+        ];
+
+        return view('admin_panel.sale.sale_return.damaged_stock', compact('items', 'summary'));
+    }
+
+    /**
+     * Update status of a Damaged/Expired return item (Claim to Vendor, Dispose, or Restore to Fresh Sellable Stock)
+     */
+    public function updateDamagedStockStatus(Request $request, $id)
+    {
+        $request->validate([
+            'status' => 'required|in:pending,claimed_to_vendor,disposed,restored_to_fresh',
+        ]);
+
+        $record = \App\Models\DamagedReturnStock::findOrFail($id);
+        $newStatus = $request->input('status');
+        $oldStatus = $record->status;
+
+        DB::transaction(function () use ($record, $newStatus, $oldStatus) {
+            if ($newStatus === 'restored_to_fresh' && $oldStatus !== 'restored_to_fresh') {
+                $whId = $record->warehouse_id ?: (Warehouse::orderBy('id')->value('id') ?? 1);
+                $product = Product::find($record->product_id);
+                $ppb = max(1, (float) ($product->pieces_per_box ?? 1));
+
+                $stock = WarehouseStock::where('warehouse_id', $whId)
+                    ->where('product_id', $record->product_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($stock) {
+                    $stock->total_pieces = (float) $stock->total_pieces + (float) $record->qty;
+                    $stock->quantity = $stock->total_pieces / $ppb;
+                    $stock->save();
+                } else {
+                    WarehouseStock::create([
+                        'warehouse_id' => $whId,
+                        'product_id' => $record->product_id,
+                        'total_pieces' => (float) $record->qty,
+                        'quantity' => (float) $record->qty / $ppb,
+                        'price' => 0,
+                    ]);
+                }
+
+                StockMovement::create([
+                    'product_id' => $record->product_id,
+                    'type' => 'in',
+                    'qty' => (float) $record->qty,
+                    'ref_type' => 'DAMAGED_RESTORE',
+                    'ref_id' => $record->id,
+                    'note' => "Restored from {$record->return_type} return #{$record->id} to Fresh Sellable Stock",
+                ]);
+            }
+
+            $record->status = $newStatus;
+            $record->save();
+        });
+
+        return redirect()->back()->with('success', 'Damaged/Expired stock status updated to ' . strtoupper(str_replace('_', ' ', $newStatus)) . '.');
     }
 }

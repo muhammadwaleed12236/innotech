@@ -465,6 +465,8 @@ Route::middleware('auth')->group(function () {
 
     // Sale Return Routes - NEW SYSTEM
     Route::get('sale/return', [App\Http\Controllers\SaleReturnController::class, 'saleReturnIndex'])->middleware('permission:sales.view')->name('sale.return.index');
+    Route::get('sale/return/damaged-stock', [App\Http\Controllers\SaleReturnController::class, 'damagedStockIndex'])->middleware('permission:sales.view')->name('sale.return.damaged_stock');
+    Route::post('sale/return/damaged-stock/{id}/status', [App\Http\Controllers\SaleReturnController::class, 'updateDamagedStockStatus'])->middleware('permission:sales.edit')->name('sale.return.damaged_stock.status');
     Route::get('sale/return/create', [App\Http\Controllers\SaleReturnController::class, 'createDirectReturn'])->middleware('permission:sales.create')->name('sale.return.create');
     Route::get('add/sale-return', [App\Http\Controllers\SaleReturnController::class, 'createDirectReturn'])->middleware('permission:sales.create')->name('sale.return.direct');
     Route::get('sale/return/{id}/view', [App\Http\Controllers\SaleReturnController::class, 'viewReturn'])->middleware('permission:sales.view')->name('sale.return.view');

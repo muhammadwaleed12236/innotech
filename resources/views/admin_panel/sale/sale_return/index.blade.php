@@ -13,6 +13,9 @@
                         <p class="text-muted mb-0 small">View customer returns, credit notes, and restored stock</p>
                     </div>
                     <div class="d-flex gap-2">
+                        <a class="btn btn-outline-warning text-dark px-3 shadow-sm fw-medium d-inline-flex align-items-center gap-1" href="{{ route('sale.return.damaged_stock') }}">
+                            <i class="fas fa-biohazard text-danger"></i> Damaged / Expired Stock
+                        </a>
                         <a class="btn btn-outline-primary px-3 shadow-sm fw-medium d-inline-flex align-items-center gap-1" href="{{ route('sale.index') }}">
                             <i class="fas fa-shopping-cart"></i> All Sales Invoices
                         </a>
@@ -66,6 +69,7 @@
                                         <th>Return Invoice</th>
                                         <th>Orig. Sale Inv</th>
                                         <th class="text-start">Customer</th>
+                                        <th>Return Type</th>
                                         <th>Warehouse</th>
                                         <th>Date</th>
                                         <th class="text-end">Refund Value</th>
@@ -100,6 +104,18 @@
                                             <td class="text-start">
                                                 <div class="fw-bold text-dark">{{ $return->customer->customer_name ?? 'Walking Customer' }}</div>
                                                 <small class="text-muted">{{ $return->customer->mobile ?? '' }}</small>
+                                            </td>
+                                            <td>
+                                                @php $rt = $return->return_type ?? 'fresh'; @endphp
+                                                @if($rt === 'fresh')
+                                                    <span class="badge bg-success text-white">Fresh (Sellable)</span>
+                                                @elseif($rt === 'expired')
+                                                    <span class="badge bg-danger text-white">Expired</span>
+                                                @elseif($rt === 'damage')
+                                                    <span class="badge bg-warning text-dark">Damage</span>
+                                                @else
+                                                    <span class="badge bg-secondary text-white">{{ ucfirst(str_replace('_', ' ', $rt)) }}</span>
+                                                @endif
                                             </td>
                                             <td class="small">{{ $return->warehouse->warehouse_name ?? 'Default' }}</td>
                                             <td class="small text-muted">{{ \Carbon\Carbon::parse($return->return_date)->format('d/m/Y') }}</td>
