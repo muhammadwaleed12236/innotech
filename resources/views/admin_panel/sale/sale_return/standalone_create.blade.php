@@ -374,12 +374,14 @@
                 <div class="sale-card mb-3 p-2 px-3">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                         {{-- Left: Return Title & Breadcrumb --}}
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <span class="badge bg-danger text-white px-2 py-1 fw-bold" style="font-size: 11px;">
-                                <i class="fas fa-undo-alt me-1"></i> DIRECT SALE RETURN
-                            </span>
-                            <span class="text-muted small">|</span>
-                            <span class="text-muted small fw-semibold">Receive return from any customer &amp; restore stock</span>
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <h4 class="mb-0 fw-bold text-dark">
+                                    <i class="fas fa-undo-alt text-danger me-1"></i> Standalone Sale Return
+                                </h4>
+                                <span class="badge bg-danger text-white px-2 py-1 fw-bold" style="font-size: 11px;">DIRECT RETURN</span>
+                            </div>
+                            <small class="text-muted fw-semibold">Fresh products go to sellable stock; Damage / Expired / Defective items are managed separately.</small>
                         </div>
 
                         {{-- Middle & Right: Return Invoice No, Receiving Warehouse, Return Date, Back button --}}
@@ -421,8 +423,12 @@
                                 <input type="date" name="return_date" id="displayDateInput" class="form-control form-control-sm fw-bold text-center" value="{{ date('Y-m-d') }}" style="width: 130px; height: 36px;">
                             </div>
 
-                            {{-- All Returns link --}}
-                            <div>
+                            {{-- All Returns & Damaged Stock links --}}
+                            <div class="d-flex align-items-center gap-2">
+                                <a href="{{ route('sale.return.damaged_stock') }}" class="btn btn-outline-warning text-dark btn-sm d-flex align-items-center gap-1" style="height: 36px;">
+                                    <i class="fas fa-biohazard text-danger"></i>
+                                    <span class="d-none d-md-inline small fw-bold">Damaged / Expired</span>
+                                </a>
                                 <a href="{{ route('sale.return.index') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" style="height: 36px;">
                                     <i class="fas fa-list"></i>
                                     <span class="d-none d-md-inline small fw-bold">All Returns</span>
