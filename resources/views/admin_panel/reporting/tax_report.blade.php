@@ -243,9 +243,15 @@
                 <div class="tab-content tax-card border-top-0 p-3" style="border-radius: 0 0 12px 12px;">
                     <!-- Tab 1: Item-Wise Purchase vs Sale Tax -->
                     <div class="tab-pane fade show active" id="tab-itemwise" role="tabpanel">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
-                            <small class="text-muted">Shows per-item Purchase Discount &amp; Tax Paid vs Sale Discount &amp; Tax Charged and net liability difference.</small>
-                            <span class="badge bg-primary text-white" id="itemCountBadge">0 Items</span>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <small class="text-muted">Compares <b>Purchase Tax (matched to Sold Qty)</b> vs <b>Sale Tax Charged</b> per item &amp; per unit.</small>
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="form-check form-switch mb-0">
+                                    <input class="form-check-input" type="checkbox" id="chkOnlySoldItems" checked>
+                                    <label class="form-check-label small fw-bold text-dark" for="chkOnlySoldItems">Only Sold Items</label>
+                                </div>
+                                <span class="badge bg-primary text-white" id="itemCountBadge">0 Items</span>
+                            </div>
                         </div>
                         <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
                             <table class="table table-hover table-bordered tax-table mb-0">
@@ -253,15 +259,14 @@
                                     <tr>
                                         <th>Item</th>
                                         <th>Taxation Type</th>
-                                        <th class="text-end">Pur Qty</th>
-                                        <th class="text-end">Pur Taxable Val</th>
-                                        <th class="text-end">Pur Disc</th>
-                                        <th class="text-end">Pur Tax Paid</th>
-                                        <th class="text-end">Sale Qty</th>
+                                        <th class="text-end">Sold Qty</th>
+                                        <th class="text-end">Pur Tax / Unit</th>
+                                        <th class="text-end">Pur Tax (Sold Qty)</th>
                                         <th class="text-end">Sale Taxable Val</th>
-                                        <th class="text-end">Sale Disc</th>
+                                        <th class="text-end">Sale Tax / Unit</th>
                                         <th class="text-end">Sale Tax Charged</th>
-                                        <th class="text-end">Liability Diff</th>
+                                        <th class="text-end">Diff / Unit</th>
+                                        <th class="text-end">Net Tax Diff</th>
                                     </tr>
                                 </thead>
                                 <tbody id="itemWiseBody"></tbody>
@@ -462,57 +467,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 </tr>
             `);
 
-            // 2. Item-Wise Comparison
-            const items = res.item_wise || [];
-            $('#itemCountBadge').text(items.length + ' Items');
-            let iHtml = '';
-            let iPurBase = 0, iPurDisc = 0, iPurTax = 0, iSalBase = 0, iSalDisc = 0, iSalTax = 0, iDiff = 0;
-            if (!items.length) {
-                iHtml = '<tr><td colspan="11" class="text-center text-muted py-4">No item-level records found.</td></tr>';
-            } else {
-                items.forEach(it => {
-                    iPurBase += Number(it.pur_taxable || 0);
-                    iPurDisc += Number(it.pur_discount || 0);
-                    iPurTax += Number(it.pur_tax || 0);
-                    iSalBase += Number(it.sale_taxable || 0);
-                    iSalDisc += Number(it.sale_discount || 0);
-                    iSalTax += Number(it.sale_tax || 0);
-                    iDiff += Number(it.tax_diff || 0);
-                    const dCls = it.tax_diff > 0 ? 'text-danger' : (it.tax_diff < 0 ? 'text-success' : '');
-                    iHtml += `
-                        <tr>
-                            <td>
-                                <div class="fw-semibold">${esc(it.item_name)}</div>
-                                <small class="text-muted">${esc(it.item_code)}</small>
-                            </td>
-                            <td><span class="badge bg-light text-dark border">${esc(it.tax_category)}</span></td>
-                            <td class="text-end">${Number(it.pur_qty || 0)}</td>
-                            <td class="text-end">${fmt(it.pur_taxable)}</td>
-                            <td class="text-end">${fmt(it.pur_discount)}</td>
-                            <td class="text-end text-danger fw-semibold">${fmt(it.pur_tax)}</td>
-                            <td class="text-end">${Number(it.sale_qty || 0)}</td>
-                            <td class="text-end">${fmt(it.sale_taxable)}</td>
-                            <td class="text-end">${fmt(it.sale_discount)}</td>
-                            <td class="text-end text-success fw-semibold">${fmt(it.sale_tax)}</td>
-                            <td class="text-end fw-bold ${dCls}">${fmt(it.tax_diff)}</td>
-                        </tr>
-                    `;
-                });
-            }
-            $('#itemWiseBody').html(iHtml);
-            $('#itemWiseFoot').html(`
-                <tr>
-                    <td colspan="3">Total (${items.length} Items)</td>
-                    <td class="text-end">${fmt(iPurBase)}</td>
-                    <td class="text-end">${fmt(iPurDisc)}</td>
-                    <td class="text-end text-danger">${fmt(iPurTax)}</td>
-                    <td></td>
-                    <td class="text-end">${fmt(iSalBase)}</td>
-                    <td class="text-end">${fmt(iSalDisc)}</td>
-                    <td class="text-end text-success">${fmt(iSalTax)}</td>
-                    <td class="text-end ${iDiff > 0 ? 'text-danger' : 'text-success'}">${fmt(iDiff)}</td>
-                </tr>
-            `);
+            // 2. Item-Wise Comparison (rendered via helper so Only Sold toggle works without re-fetching)
+            renderItemWiseTable();
 
             // 3. Client-Wise Sale Tax
             const clients = res.client_wise || [];
@@ -627,6 +583,68 @@ document.addEventListener('DOMContentLoaded', function() {
             `);
         });
     }
+
+    function renderItemWiseTable() {
+        if (!lastReportData) return;
+        const onlySold = $('#chkOnlySoldItems').is(':checked');
+        const allItems = lastReportData.item_wise || [];
+        const items = onlySold ? allItems.filter(it => Number(it.sale_qty || 0) > 0) : allItems;
+
+        $('#itemCountBadge').text(items.length + ' Items');
+        let iHtml = '';
+        let sumMatchedPurTax = 0, sumSalBase = 0, sumSalTax = 0, sumDiff = 0;
+
+        if (!items.length) {
+            iHtml = '<tr><td colspan="10" class="text-center text-muted py-4">No matching items found.</td></tr>';
+        } else {
+            items.forEach(it => {
+                const mPurTax = Number(it.matched_pur_tax || 0);
+                const sBase = Number(it.sale_taxable || 0);
+                const sTax = Number(it.sale_tax || 0);
+                const diff = Number(it.tax_diff || 0);
+                const uDiff = Number(it.unit_tax_diff || 0);
+
+                sumMatchedPurTax += mPurTax;
+                sumSalBase += sBase;
+                sumSalTax += sTax;
+                sumDiff += diff;
+
+                const dCls = diff > 0 ? 'text-danger' : (diff < 0 ? 'text-success' : '');
+                const uCls = uDiff > 0 ? 'text-danger' : (uDiff < 0 ? 'text-success' : '');
+                iHtml += `
+                    <tr>
+                        <td>
+                            <div class="fw-semibold">${esc(it.item_name)}</div>
+                            <small class="text-muted">${esc(it.item_code)} ${Number(it.pur_qty || 0) > 0 ? `(Pur Qty: ${Number(it.pur_qty)})` : '(Prev Purchase)'}</small>
+                        </td>
+                        <td><span class="badge bg-light text-dark border">${esc(it.tax_category)}</span></td>
+                        <td class="text-end fw-semibold">${Number(it.sale_qty || 0)}</td>
+                        <td class="text-end">${fmt(it.pur_tax_per_unit)}</td>
+                        <td class="text-end text-danger fw-semibold">${fmt(mPurTax)}</td>
+                        <td class="text-end">${fmt(sBase)}</td>
+                        <td class="text-end">${fmt(it.sale_tax_per_unit)}</td>
+                        <td class="text-end text-success fw-semibold">${fmt(sTax)}</td>
+                        <td class="text-end fw-semibold ${uCls}">${uDiff > 0 ? '+' : ''}${fmt(uDiff)}</td>
+                        <td class="text-end fw-bold ${dCls}">${diff > 0 ? '+' : ''}${fmt(diff)}</td>
+                    </tr>
+                `;
+            });
+        }
+        $('#itemWiseBody').html(iHtml);
+        $('#itemWiseFoot').html(`
+            <tr>
+                <td colspan="4">Total (${items.length} Items)</td>
+                <td class="text-end text-danger">${fmt(sumMatchedPurTax)}</td>
+                <td class="text-end">${fmt(sumSalBase)}</td>
+                <td></td>
+                <td class="text-end text-success">${fmt(sumSalTax)}</td>
+                <td></td>
+                <td class="text-end ${sumDiff > 0 ? 'text-danger' : 'text-success'}">${sumDiff > 0 ? '+' : ''}${fmt(sumDiff)}</td>
+            </tr>
+        `);
+    }
+
+    $(document).on('change', '#chkOnlySoldItems', renderItemWiseTable);
 
     $('#taxFilterForm').on('submit', function(e) {
         e.preventDefault();

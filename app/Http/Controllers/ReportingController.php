@@ -5577,19 +5577,78 @@ class ReportingController extends Controller
             $taxationSummary[] = $row;
         }
 
-        // Finalize Item-wise comparison
+        // Finalize Item-wise comparison (with per-unit & matched-sold-qty purchase tax)
         $itemWise = [];
+        // Preload latest purchase tax/unit for items sold in period that had 0 purchases in the selected range
+        $soldOnlyProductIds = collect($itemMap)
+            ->filter(fn ($r) => $r['sale_qty'] > 0 && $r['pur_qty'] <= 0)
+            ->keys()
+            ->all();
+
+        $fallbackPurPerUnit = [];
+        if (! empty($soldOnlyProductIds)) {
+            $latestPurItems = \App\Models\PurchaseItem::whereIn('product_id', $soldOnlyProductIds)
+                ->whereHas('purchase', function ($q) use ($statusMode, $isSuperAdmin, $branchId) {
+                    if ($statusMode !== 'all') {
+                        $q->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
+                    }
+                    if ($isSuperAdmin && $branchId) {
+                        $q->where('branch_id', (int) $branchId);
+                    }
+                })
+                ->orderByDesc('id')
+                ->get(['product_id', 'qty', 'gst_amount', 'sales_tax_on_retail', 'sales_tax_on_trade', 'retail_value', 'value_after_discount', 'exclusive_gst_amount', 'trade_value', 'is_third_schedule']);
+
+            foreach ($latestPurItems as $lpi) {
+                if (isset($fallbackPurPerUnit[$lpi->product_id])) {
+                    continue;
+                }
+                $lQty = (float) ($lpi->qty ?? 0);
+                if ($lQty <= 0) {
+                    continue;
+                }
+                $lGst = (float) ($lpi->gst_amount ?? 0);
+                if ($lGst == 0.0) {
+                    $lGst = (float) ($lpi->sales_tax_on_retail ?? 0) + (float) ($lpi->sales_tax_on_trade ?? 0);
+                }
+                $lBase = $lpi->is_third_schedule
+                    ? (float) ($lpi->retail_value ?: $lpi->value_after_discount ?: $lpi->exclusive_gst_amount ?: 0)
+                    : (float) ($lpi->value_after_discount ?: $lpi->exclusive_gst_amount ?: $lpi->trade_value ?: 0);
+
+                $fallbackPurPerUnit[$lpi->product_id] = [
+                    'tax_per_unit' => $lGst / $lQty,
+                    'base_per_unit' => $lBase / $lQty,
+                ];
+            }
+        }
+
         foreach ($itemMap as $row) {
+            $purTaxPerUnit = $row['pur_qty'] > 0
+                ? ($row['pur_tax'] / $row['pur_qty'])
+                : ($fallbackPurPerUnit[$row['product_id']]['tax_per_unit'] ?? 0.0);
+            $purBasePerUnit = $row['pur_qty'] > 0
+                ? ($row['pur_taxable'] / $row['pur_qty'])
+                : ($fallbackPurPerUnit[$row['product_id']]['base_per_unit'] ?? 0.0);
+
+            $saleTaxPerUnit = $row['sale_qty'] > 0 ? ($row['sale_tax'] / $row['sale_qty']) : 0.0;
+            $matchedPurTax = $row['sale_qty'] * $purTaxPerUnit;
+            $matchedPurBase = $row['sale_qty'] * $purBasePerUnit;
+
             $row['pur_taxable'] = round($row['pur_taxable'], 2);
             $row['pur_discount'] = round($row['pur_discount'], 2);
             $row['pur_tax'] = round($row['pur_tax'], 2);
+            $row['pur_tax_per_unit'] = round($purTaxPerUnit, 2);
+            $row['matched_pur_base'] = round($matchedPurBase, 2);
+            $row['matched_pur_tax'] = round($matchedPurTax, 2);
             $row['sale_taxable'] = round($row['sale_taxable'], 2);
             $row['sale_discount'] = round($row['sale_discount'], 2);
             $row['sale_st_mrp'] = round($row['sale_st_mrp'], 2);
             $row['sale_further'] = round($row['sale_further'], 2);
             $row['sale_adv'] = round($row['sale_adv'], 2);
             $row['sale_tax'] = round($row['sale_tax'], 2);
-            $row['tax_diff'] = round($row['sale_tax'] - $row['pur_tax'], 2);
+            $row['sale_tax_per_unit'] = round($saleTaxPerUnit, 2);
+            $row['unit_tax_diff'] = round($saleTaxPerUnit - $purTaxPerUnit, 2);
+            $row['tax_diff'] = round($row['sale_tax'] - $matchedPurTax, 2);
             $itemWise[] = $row;
         }
         usort($itemWise, fn ($a, $b) => abs($b['tax_diff']) <=> abs($a['tax_diff']));
