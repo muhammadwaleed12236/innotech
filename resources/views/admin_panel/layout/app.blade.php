@@ -911,6 +911,10 @@
                                         @can('sales.view')
                                             <li><a href="{{ url('sale') }}"><i class="fas fa-list"></i> All Sales</a></li>
                                             <li><a href="{{ route('sale.return.index') }}"><i class="fas fa-undo text-danger"></i> Sale Returns</a></li>
+                                            @can('sales.create')
+                                                <li><a href="{{ route('sale.return.create') }}"><i class="fas fa-plus-circle text-danger"></i> Standalone / Direct Return</a></li>
+                                            @endcan
+                                            <li><a href="{{ route('sale.return.damaged_stock') }}"><i class="fas fa-biohazard text-warning"></i> Damaged &amp; Expired Stock</a></li>
                                             <li><a href="{{ route('claims.index') }}"><i class="fas fa-exclamation-triangle text-warning"></i> Customer Claims &amp; Damages</a></li>
                                             <li><a href="{{ route('sales.configuration') }}"><i class="fas fa-sliders-h text-primary"></i> Sale Fields &amp; Tax Config</a></li>
                                         @endcan
