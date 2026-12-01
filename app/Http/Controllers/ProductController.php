@@ -154,25 +154,29 @@ class ProductController extends Controller
 
         if ($term !== '') {
             $termTrimmed = trim($term);
-            $words = array_values(array_filter(explode(' ', $termTrimmed)));
+            $termEscapedSlash = str_replace('/', '\\/', $termTrimmed);
+            $words = array_values(array_filter(preg_split('/\s+/', $termTrimmed)));
 
-            $query->where(function ($q) use ($termTrimmed, $words) {
+            $query->where(function ($q) use ($termTrimmed, $termEscapedSlash, $words) {
                 $q->where('item_name', 'like', "%{$termTrimmed}%")
                     ->orWhere('item_code', 'like', "%{$termTrimmed}%")
                     ->orWhere('hs_code', 'like', "%{$termTrimmed}%")
                     ->orWhere('barcode_path', 'like', "%{$termTrimmed}%")
                     ->orWhere('color', 'like', "%{$termTrimmed}%")
+                    ->orWhere('color', 'like', "%{$termEscapedSlash}%")
                     ->orWhere('model', 'like', "%{$termTrimmed}%");
 
                 if (count($words) > 1) {
                     $q->orWhere(function ($subQ) use ($words) {
                         foreach ($words as $w) {
-                            $subQ->where(function ($wordQ) use ($w) {
+                            $wSlash = str_replace('/', '\\/', $w);
+                            $subQ->where(function ($wordQ) use ($w, $wSlash) {
                                 $wordQ->where('item_name', 'like', "%{$w}%")
                                     ->orWhere('item_code', 'like', "%{$w}%")
                                     ->orWhere('hs_code', 'like', "%{$w}%")
                                     ->orWhere('barcode_path', 'like', "%{$w}%")
                                     ->orWhere('color', 'like', "%{$w}%")
+                                    ->orWhere('color', 'like', "%{$wSlash}%")
                                     ->orWhere('model', 'like', "%{$w}%");
                             });
                         }
@@ -225,8 +229,20 @@ class ProductController extends Controller
             if ($p->color) {
                 try {
                     $parsed = is_string($p->color) ? json_decode($p->color, true) : $p->color;
-                    if (is_array($parsed) && count($parsed) > 0 && isset($parsed[0]['name'])) {
-                        $variants = $parsed;
+                    if (is_array($parsed) && count($parsed) > 0) {
+                        $normalized = [];
+                        foreach ($parsed as $vRow) {
+                            if (!is_array($vRow)) continue;
+                            if (empty($vRow['name']) && !empty($vRow['variant_name'])) {
+                                $vRow['name'] = $vRow['variant_name'];
+                            } elseif (empty($vRow['name']) && (!empty($vRow['color']) || !empty($vRow['size']))) {
+                                $vRow['name'] = trim(($vRow['color'] ?? '') . ' ' . ($vRow['size'] ?? ''));
+                            }
+                            if (!empty($vRow['name'])) {
+                                $normalized[] = $vRow;
+                            }
+                        }
+                        $variants = $normalized;
                     }
                 } catch (\Exception $e) {}
             }
@@ -458,6 +474,7 @@ class ProductController extends Controller
                         'stock_pieces' => $vBalance,
                         'disabled' => false,
                         'name' => $vName,
+                        'product_name' => $p->item_name ?? '',
                         'size_mode' => $p->size_mode,
                         'unit_name' => $vUnitName,
                         'pieces_per_box' => $vPpb,

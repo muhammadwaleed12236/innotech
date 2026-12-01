@@ -2146,6 +2146,7 @@
             function formatProduct(repo) {
                 if (repo.loading) return repo.text;
                 let name = repo.name || repo.text || '';
+                let parentName = repo.product_name && repo.product_name !== name ? repo.product_name : '';
                 let sku = repo.sku || 'N/A';
                 let unit = repo.unit_name || 'Pcs';
                 let stockVal = parseFloat(repo.stock_pieces !== undefined ? repo.stock_pieces : repo.stock) || 0;
@@ -2153,7 +2154,10 @@
                 return $(`
                     <div class="d-flex justify-content-between align-items-center py-1">
                         <div>
-                            <div class="fw-bold text-dark" style="font-size:0.86rem;">${name}</div>
+                            <div class="fw-bold text-dark" style="font-size:0.86rem;">
+                                ${name}
+                                ${parentName ? `<span class="badge bg-light text-primary border ms-1" style="font-size:0.70rem;">${parentName}</span>` : ''}
+                            </div>
                             <div class="text-muted" style="font-size:0.75rem;">SKU: <span class="font-monospace">${sku}</span> | Unit: ${unit}</div>
                         </div>
                         <div class="text-end">
