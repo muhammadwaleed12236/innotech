@@ -513,13 +513,17 @@ class ReportingController extends Controller
 
         // Fast server-side filter when looking strictly for items with available stock
         if ($stockAvailability === 'has_items') {
-            $productsQuery->whereHas('warehouseStocks', function($q) use ($warehouseId, $allowedWarehouseIds) {
-                if ($warehouseId && $warehouseId !== 'all') {
-                    $q->where('warehouse_id', $warehouseId);
-                } elseif ($allowedWarehouseIds !== null) {
-                    $q->whereIn('warehouse_id', $allowedWarehouseIds);
-                }
-                $q->where('total_pieces', '>', 0);
+            $productsQuery->where(function ($outer) use ($warehouseId, $allowedWarehouseIds) {
+                $outer->whereHas('warehouseStocks', function($q) use ($warehouseId, $allowedWarehouseIds) {
+                    if ($warehouseId && $warehouseId !== 'all') {
+                        $q->where('warehouse_id', $warehouseId);
+                    } elseif ($allowedWarehouseIds !== null) {
+                        $q->whereIn('warehouse_id', $allowedWarehouseIds);
+                    }
+                    $q->where('total_pieces', '>', 0);
+                })->orWhereIn('id', function ($sub) {
+                    $sub->select('product_id')->from('purchase_items');
+                });
             });
         } elseif ($stockAvailability === 'out_of_stock') {
             $productsQuery->whereDoesntHave('warehouseStocks', function($q) use ($warehouseId, $allowedWarehouseIds) {
