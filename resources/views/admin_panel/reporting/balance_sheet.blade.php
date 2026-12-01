@@ -299,41 +299,42 @@
         </div>
     </div>
 
-    {{-- DESKTOP EXECUTIVE SUMMARY PILLS BAR (d-none d-md-block) --}}
-    <div class="card border-0 shadow-sm mb-3 d-none d-md-block" style="border-radius: 10px; background: #ffffff;">
-        <div class="card-body p-2">
-            <div class="summary-pill-bar">
-                
-                <div class="stat-pill bs-clickable-pill" onclick="$('html, body').animate({scrollTop: $('#lblAssetsGrandTotal').offset().top - 200}, 300)" title="Scroll to Assets" style="background: #f0f9ff; border-color: #bae6fd;">
-                    <div class="stat-label text-info"><i class="fa-solid fa-building-columns me-1"></i>Total Assets</div>
-                    <div class="stat-val text-primary" id="pillAssets">Rs 0.00</div>
-                </div>
-
-                <div class="stat-pill bs-clickable-pill" onclick="$('html, body').animate({scrollTop: $('#lblLiabTotal').offset().top - 200}, 300)" title="Scroll to Liabilities" style="background: #fef2f2; border-color: #fca5a5;">
-                    <div class="stat-label text-danger"><i class="fa-solid fa-hand-holding-dollar me-1"></i>Total Liabilities</div>
-                    <div class="stat-val text-danger" id="pillLiabilities">Rs 0.00</div>
-                </div>
-
-                <div class="stat-pill bs-clickable-pill" onclick="window.open('{{ route('report.profit_loss') }}', '_blank')" title="Click to view Profit & Loss Report" style="background: #f0fdf4; border-color: #86efac;">
-                    <div class="stat-label text-success"><i class="fa-solid fa-chart-pie me-1"></i>Owner's Equity <i class="fas fa-arrow-up-right-from-square" style="font-size: 8px;"></i></div>
-                    <div class="stat-val text-success" id="pillEquity">Rs 0.00</div>
-                </div>
-
-                <div class="stat-pill bs-clickable-pill" onclick="$('html, body').animate({scrollTop: $('#secDiscountsAnalysis').offset().top - 100}, 300)" title="Click to view Discounts Analysis" style="background: #faf5ff; border-color: #e9d5ff;">
-                    <div class="stat-label" style="color: #7e22ce;"><i class="fa-solid fa-tags me-1"></i>ہمارا ڈسکاؤنٹ</div>
-                    <div class="stat-val" style="color: #6b21a8;" id="pillOurDiscount">Rs 0.00</div>
-                </div>
-
-                <div class="stat-pill bs-clickable-pill" onclick="openCompDiscLedger()" title="Click to view Company Discount Ledger" style="background: #fffbeb; border-color: #fde68a;">
-                    <div class="stat-label" style="color: #b45309;"><i class="fa-solid fa-handshake-angle me-1"></i>کمپنی ڈسکاؤنٹ (Customers) <i class="fas fa-arrow-up-right-from-square" style="font-size: 8px;"></i></div>
-                    <div class="stat-val" style="color: #b45309;" id="pillCompanyDiscount">Rs 0.00</div>
-                </div>
-
-                <div class="stat-pill" style="background: #f8fafc; border-color: #cbd5e1;">
-                    <div class="stat-label text-secondary"><i class="fa-solid fa-check-double me-1"></i>Balance Status</div>
-                    <div class="stat-val text-dark" id="pillStatus" style="font-size: .80rem;"><span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-check-circle me-1"></i>Balanced</span></div>
-                </div>
-
+    {{-- DESKTOP EXECUTIVE SUMMARY PILLS BAR (Responsive 6-col Grid, No Horizontal Scroll) --}}
+    <div class="row g-2 mb-3 d-none d-md-flex">
+        <div class="col-md-4 col-xl-2">
+            <div class="stat-pill h-100 bs-clickable-pill" onclick="$('html, body').animate({scrollTop: $('#lblAssetsGrandTotal').offset().top - 200}, 300)" title="Scroll to Assets" style="background: #f0f9ff; border-color: #bae6fd;">
+                <div class="stat-label text-info"><i class="fa-solid fa-building-columns me-1"></i>Total Assets</div>
+                <div class="stat-val text-primary" id="pillAssets">Rs 0.00</div>
+            </div>
+        </div>
+        <div class="col-md-4 col-xl-2">
+            <div class="stat-pill h-100 bs-clickable-pill" onclick="$('html, body').animate({scrollTop: $('#lblLiabTotal').offset().top - 200}, 300)" title="Scroll to Liabilities" style="background: #fef2f2; border-color: #fca5a5;">
+                <div class="stat-label text-danger"><i class="fa-solid fa-hand-holding-dollar me-1"></i>Total Liabilities</div>
+                <div class="stat-val text-danger" id="pillLiabilities">Rs 0.00</div>
+            </div>
+        </div>
+        <div class="col-md-4 col-xl-2">
+            <div class="stat-pill h-100 bs-clickable-pill" onclick="window.open('{{ route('report.profit_loss') }}', '_blank')" title="Click to view Profit & Loss Report" style="background: #f0fdf4; border-color: #86efac;">
+                <div class="stat-label text-success"><i class="fa-solid fa-chart-pie me-1"></i>Owner's Equity <i class="fas fa-arrow-up-right-from-square" style="font-size: 8px;"></i></div>
+                <div class="stat-val text-success" id="pillEquity">Rs 0.00</div>
+            </div>
+        </div>
+        <div class="col-md-4 col-xl-2">
+            <div class="stat-pill h-100 bs-clickable-pill" onclick="$('html, body').animate({scrollTop: $('#secDiscountsAnalysis').offset().top - 100}, 300)" title="Click to view Discounts Analysis" style="background: #faf5ff; border-color: #e9d5ff;">
+                <div class="stat-label" style="color: #7e22ce;"><i class="fa-solid fa-tags me-1"></i>Our Margin</div>
+                <div class="stat-val" style="color: #6b21a8;" id="pillOurDiscount">Rs 0.00</div>
+            </div>
+        </div>
+        <div class="col-md-4 col-xl-2">
+            <div class="stat-pill h-100 bs-clickable-pill" onclick="openCompDiscLedger()" title="Click to view Company Discount Ledger" style="background: #fffbeb; border-color: #fde68a;">
+                <div class="stat-label" style="color: #b45309;"><i class="fa-solid fa-handshake-angle me-1"></i>Cust. Disc Pool <i class="fas fa-arrow-up-right-from-square" style="font-size: 8px;"></i></div>
+                <div class="stat-val" style="color: #b45309;" id="pillCompanyDiscount">Rs 0.00</div>
+            </div>
+        </div>
+        <div class="col-md-4 col-xl-2">
+            <div class="stat-pill h-100" style="background: #f8fafc; border-color: #cbd5e1;">
+                <div class="stat-label text-secondary"><i class="fa-solid fa-check-double me-1"></i>Equation Status</div>
+                <div class="stat-val text-dark" id="pillStatus" style="font-size: .80rem;"><span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1"><i class="fas fa-check-circle me-1"></i>Balanced</span></div>
             </div>
         </div>
     </div>
@@ -496,14 +497,14 @@
                                     <td class="bs-sub-row"><i class="fas fa-truck-field text-danger me-2"></i>Accounts Payable (Vendors) <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
                                     <td class="bs-amount text-danger" id="lblPayables">Rs 0.00</td>
                                 </tr>
-                                <tr class="bs-clickable-row" id="rowCustomerDiscLiability" onclick="openCompDiscLedger()" title="Click to view Company Discount & Claims Ledger" style="display: none;">
+                                <tr class="bs-clickable-row" id="rowCustomerDiscLiability" onclick="openCompDiscLedger()" title="Click to view Company Discount & Claims Ledger">
                                     <td class="bs-sub-row">
-                                        <i class="fas fa-users text-warning me-2"></i>Customer Discount Liability (کسٹمر ڈسکاؤنٹ)
+                                        <i class="fas fa-users text-warning me-2"></i>Customer Discount Liability
                                         <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i>
                                     </td>
                                     <td class="bs-amount text-warning fw-bold" id="lblCustomerDiscLiability">Rs 0.00</td>
                                 </tr>
-                                <tr class="bs-clickable-row" id="rowReturnClaimsLiability" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" title="Click to view Return / Expiry / Custom Claims Breakdown" style="display: none;">
+                                <tr class="bs-clickable-row" id="rowReturnClaimsLiability" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" title="Click to view Return / Expiry / Custom Claims Breakdown">
                                     <td class="bs-sub-row">
                                         <i class="fas fa-rotate-left text-danger me-2"></i>Return / Expiry &amp; Claims Liability
                                         <div id="customHeadsBadges" class="mt-1 d-flex flex-wrap gap-1" style="padding-left: 22px;"></div>
@@ -519,8 +520,27 @@
 
                         {{-- OWNER'S EQUITY SECTION --}}
                         <div class="bs-section-title d-flex justify-content-between align-items-center mt-3">
-                            <span><i class="fas fa-chart-pie text-success me-1"></i>Owner's Equity &amp; Trade Margin Profit</span>
-                            <span class="text-muted" style="font-size: 10px;">Trade Value Margin Basis</span>
+                            <span><i class="fas fa-chart-pie text-success me-1"></i>Owner's Equity</span>
+                            <span class="text-muted" style="font-size: 10px;">Assets &minus; Liabilities</span>
+                        </div>
+
+                        <table class="bs-table">
+                            <tbody>
+                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.profit_loss') }}', '_blank')" title="Click to view Profit & Loss Report">
+                                    <td class="bs-sub-row"><i class="fas fa-user-shield text-success me-2"></i>Owner's Capital &amp; Retained Earnings <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
+                                    <td class="bs-amount text-success" id="lblEquity">Rs 0.00</td>
+                                </tr>
+                                <tr class="bs-subtotal-row">
+                                    <td class="fw-bold text-dark">Total Owner's Equity</td>
+                                    <td class="bs-amount text-success fs-6" id="lblEquityTotal">Rs 0.00</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        {{-- TRADE MARGIN & P&L REFERENCE --}}
+                        <div class="bs-section-title d-flex justify-content-between align-items-center mt-3">
+                            <span><i class="fas fa-chart-line text-primary me-1"></i>Trade Margin &amp; P&amp;L Reference</span>
+                            <span class="text-muted" style="font-size: 10px;">Informational</span>
                         </div>
 
                         <table class="bs-table">
@@ -530,7 +550,7 @@
                                     <td class="bs-amount text-dark" id="lblEqTradeValue">Rs 0.00</td>
                                 </tr>
                                 <tr>
-                                    <td class="bs-sub-row"><i class="fas fa-tag me-2" style="color:#7e22ce;"></i>Own Margin Pool (Realized on Sale)</td>
+                                    <td class="bs-sub-row"><i class="fas fa-tag me-2" style="color:#7e22ce;"></i>Own Margin Pool</td>
                                     <td class="bs-amount text-muted" id="lblEqOurMargin">Rs 0.00</td>
                                 </tr>
                                 <tr>
@@ -542,16 +562,8 @@
                                     <td class="bs-amount text-danger" id="lblEqExpenses">Rs 0.00</td>
                                 </tr>
                                 <tr style="background: #f0fdf4;">
-                                    <td class="bs-sub-row fw-bold text-success"><i class="fas fa-chart-line text-success me-2"></i>Realized Net Profit (On Sales)</td>
+                                    <td class="bs-sub-row fw-bold text-success"><i class="fas fa-chart-line text-success me-2"></i>Net Trade Margin Profit</td>
                                     <td class="bs-amount fw-bold text-success" id="lblEqNetTradeProfit">Rs 0.00</td>
-                                </tr>
-                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.profit_loss') }}', '_blank')" title="Click to view Profit & Loss Report">
-                                    <td class="bs-sub-row"><i class="fas fa-user-shield text-success me-2"></i>Owner's Capital & Retained Earnings <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
-                                    <td class="bs-amount text-success" id="lblEquity">Rs 0.00</td>
-                                </tr>
-                                <tr class="bs-subtotal-row">
-                                    <td class="fw-bold text-dark">Total Owner's Equity</td>
-                                    <td class="bs-amount text-success fs-6" id="lblEquityTotal">Rs 0.00</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -781,23 +793,15 @@
                 let liabEquityTotal = res.liabilities ? (res.liabilities.total || 0) : 0;
 
                 $("#lblPayables").text(fmt(payables));
-                if (custDiscLiab > 0) {
-                    $("#rowCustomerDiscLiability").show();
-                    $("#lblCustomerDiscLiability").text(fmt(custDiscLiab));
-                } else {
-                    $("#rowCustomerDiscLiability").hide();
-                }
-
-                if (retClaimsLiab > 0) {
-                    $("#rowReturnClaimsLiability").show();
-                    $("#lblReturnClaimsLiability").text(fmt(retClaimsLiab));
+                $("#lblCustomerDiscLiability").text(fmt(custDiscLiab));
+                $("#lblReturnClaimsLiability").text(fmt(retClaimsLiab));
+                if (retClaimsLiab > 0 && customHeads.length > 0) {
                     let hHtml = '';
                     customHeads.forEach(ch => {
                         hHtml += `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 9.5px;">${ch.head}: ${fmt(ch.amount)}</span>`;
                     });
                     $("#customHeadsBadges").html(hHtml);
                 } else {
-                    $("#rowReturnClaimsLiability").hide();
                     $("#customHeadsBadges").html('');
                 }
 

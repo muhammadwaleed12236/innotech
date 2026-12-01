@@ -1595,7 +1595,27 @@ class SaleController extends Controller
                         $whStock = \App\Models\WarehouseStock::where('product_id', $product->id)
                             ->where('warehouse_id', $itemWhId)
                             ->first();
-                        $availPcs = $whStock ? (float)$whStock->total_pieces : 0;
+                        $availPcs = $whStock
+                            ? max((float)$whStock->total_pieces, (float)($whStock->quantity ?? 0) * $ppb)
+                            : 0;
+
+                        // Fallback: check if stock exists in any other warehouse of the current branch (matches ajaxSearch & handleStockImpact)
+                        if ($availPcs < $totalPieces) {
+                            $branchWhIds = \App\Models\Warehouse::when($sale->branch_id, fn($q) => $q->where('branch_id', $sale->branch_id))->pluck('id');
+                            $allWhStocks = \App\Models\WarehouseStock::where('product_id', $product->id)
+                                ->when($branchWhIds->isNotEmpty(), fn($q) => $q->whereIn('warehouse_id', $branchWhIds))
+                                ->get();
+                            $totalBranchPcs = 0;
+                            foreach ($allWhStocks as $wsRow) {
+                                $totalBranchPcs += max((float)$wsRow->total_pieces, (float)($wsRow->quantity ?? 0) * $ppb);
+                            }
+                            if ($totalBranchPcs >= $totalPieces) {
+                                $availPcs = $totalBranchPcs;
+                            } elseif ($totalBranchPcs > $availPcs) {
+                                $availPcs = $totalBranchPcs;
+                            }
+                        }
+
                         if ($availPcs < $totalPieces) {
                             $availFmt = $ppb > 1 ? (floor($availPcs / $ppb) . ' ctn ' . ($availPcs % $ppb) . ' pcs (' . $availPcs . ' pcs)') : ($availPcs . ' pcs');
                             $reqFmt = $ppb > 1 ? (floor($totalPieces / $ppb) . ' ctn ' . ($totalPieces % $ppb) . ' pcs (' . $totalPieces . ' pcs)') : ($totalPieces . ' pcs');
@@ -2368,8 +2388,17 @@ class SaleController extends Controller
                 ->lockForUpdate() // LOCK ROW
                 ->first();
 
-            if (! $stock) {
-                $stock = WarehouseStock::where('product_id', $item->product_id)->lockForUpdate()->first();
+            if (! $stock || (float)$stock->total_pieces <= 0) {
+                $fallbackStock = WarehouseStock::where('product_id', $item->product_id)
+                    ->where('total_pieces', '>', 0)
+                    ->orderByDesc('total_pieces')
+                    ->lockForUpdate()
+                    ->first();
+                if ($fallbackStock) {
+                    $stock = $fallbackStock;
+                } elseif (! $stock) {
+                    $stock = WarehouseStock::where('product_id', $item->product_id)->lockForUpdate()->first();
+                }
             }
 
             if (! $stock) {

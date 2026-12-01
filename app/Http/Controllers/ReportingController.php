@@ -3666,19 +3666,29 @@ class ReportingController extends Controller
             ->when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
             ->sum('total_net');
 
-        // Assets: Cash/Bank + Receivables + Stock Valuation (TP - Own Margin + Purchase Tax + Adv Tax 0.1%)
-        // Own Margin is already deducted in Stock Valuation, so it is NOT added separately to Assets.
+        // Also pull Stock Valuation Audit & Customer Valuation Audit up to $date so numbers match those reports
+        $auditReq = new Request(['date_to' => $date]);
+        $pAudit = $this->fetchStockValuationAudit($auditReq)->getData(true);
+        $pt = $pAudit['totals'] ?? [];
+        $sAudit = $this->fetchCustomerValuationAudit($auditReq)->getData(true);
+        $st = $sAudit['totals'] ?? [];
+
+        if ($totalInventory <= 0 && !empty($pt['stock_value_asset'])) {
+            $totalInventory = (float) $pt['stock_value_asset'];
+        }
+
+        // Assets: Cash/Bank + Receivables + Inventory
         $currentAssetsTotal = $totalCashBank + $totalReceivables + $totalInventory;
         $fixedAssetsTotal = 0;
         $totalAssets = $currentAssetsTotal + $fixedAssetsTotal;
 
-        // Liabilities: Vendor Payables + Other Amount Discount (Customer Discount Liability + Return/Custom Claims Liability)
+        // Liabilities: Vendor Payables + Customer Discount Liability + Return/Custom Claims Liability
         $currentLiabilitiesTotal = $totalPayables + $customerDiscLiability + $returnClaimsLiability;
 
-        // 3. Owner's Equity (Equity = Assets - Liabilities; 0 when no sales have occurred)
+        // 3. Owner's Equity (Accounting Equation: Equity = Assets - Liabilities)
         $equityTotal = $totalAssets - $currentLiabilitiesTotal;
         $totalLiabilitiesAndEquity = $currentLiabilitiesTotal + $equityTotal;
-        $netTradeProfit = $totalSalesNet > 0 ? $equityTotal : (0 - $totalExpenses);
+        $netTradeProfit = $totalSalesNet > 0 ? ($ourDiscTotal - $totalExpenses) : (0 - $totalExpenses);
 
         return response()->json([
             'date' => date('d-M-Y', strtotime($date)),
