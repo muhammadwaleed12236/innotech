@@ -3669,6 +3669,170 @@ class ReportingController extends Controller
         ]);
     }
 
+    public function stockValuationAudit()
+    {
+        $branchId = $this->getBranchScopeId();
+        $vendors = Vendor::when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->orderBy('name')
+            ->get();
+        return view('admin_panel.reporting.stock_valuation_audit', compact('vendors'));
+    }
+
+    public function fetchStockValuationAudit(Request $request)
+    {
+        $branchId = $this->getBranchScopeId();
+        $dateFrom = $request->date_from;
+        $dateTo = $request->date_to;
+        $vendorId = $request->vendor_id;
+
+        $query = DB::table('purchase_items as pi')
+            ->join('purchases as p', 'p.id', '=', 'pi.purchase_id')
+            ->leftJoin('products as prod', 'prod.id', '=', 'pi.product_id')
+            ->leftJoin('vendors as v', 'v.id', '=', 'p.vendor_id')
+            ->whereNull('p.deleted_at')
+            ->whereIn('p.status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
+            ->when($branchId !== null, fn($q) => $q->where('p.branch_id', $branchId))
+            ->when($dateFrom, fn($q) => $q->whereDate('p.purchase_date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('p.purchase_date', '<=', $dateTo))
+            ->when($vendorId && $vendorId !== 'all', fn($q) => $q->where('p.vendor_id', $vendorId))
+            ->select(
+                'p.id as purchase_id',
+                'p.invoice_no',
+                'p.purchase_date',
+                'v.name as vendor_name',
+                'prod.item_code',
+                'prod.item_name',
+                'pi.qty',
+                'pi.unit',
+                'pi.pieces_per_box',
+                'pi.boxes_qty',
+                'pi.loose_qty',
+                'pi.price',
+                'pi.trade_value',
+                'pi.item_discount',
+                'pi.our_disc_amount',
+                'pi.customer_disc_amount',
+                'pi.custom_disc_breakdown',
+                'pi.sales_tax_on_retail',
+                'pi.sales_tax_on_trade',
+                'pi.gst_amount',
+                'pi.wht_amount as item_wht_amount',
+                'pi.wht_percent as item_wht_percent',
+                'p.wht_percent as pur_wht_percent',
+                'p.wht_amount as pur_wht_amount',
+                'p.total_value_after_discount',
+                'p.total_gst',
+                'pi.line_total'
+            )
+            ->orderBy('p.purchase_date', 'desc')
+            ->orderBy('p.id', 'desc')
+            ->get();
+
+        $rows = [];
+        $totals = [
+            'gross_tp' => 0,
+            'own_margin' => 0,
+            'purchase_tax' => 0,
+            'adv_tax' => 0,
+            'stock_value_asset' => 0,
+            'customer_disc' => 0,
+            'return_claims' => 0,
+            'other_disc_liability' => 0,
+            'net_payable' => 0,
+        ];
+
+        foreach ($query as $r) {
+            $grossTp = (float)($r->trade_value > 0 ? $r->trade_value : ((float)$r->price * (float)$r->qty));
+            $ownMargin = (float)($r->our_disc_amount ?? 0);
+            $custDisc = (float)($r->customer_disc_amount ?? 0);
+
+            $customArr = is_string($r->custom_disc_breakdown) ? (json_decode($r->custom_disc_breakdown, true) ?: []) : [];
+            $returnClaims = 0;
+            $headLabels = [];
+            foreach ($customArr as $cb) {
+                $amt = (float)($cb['amount'] ?? 0);
+                if ($amt > 0) {
+                    $returnClaims += $amt;
+                    $headLabels[] = ($cb['head'] ?? 'Claim') . ': ' . number_format($amt, 2);
+                }
+            }
+
+            // Fallback for older purchases with no split
+            if ($ownMargin <= 0 && $custDisc <= 0 && $returnClaims <= 0 && (float)$r->item_discount > 0) {
+                $ownMargin = (float)$r->item_discount;
+            }
+
+            $purchaseTax = (float)($r->sales_tax_on_retail > 0 ? $r->sales_tax_on_retail : ($r->sales_tax_on_trade ?: ($r->gst_amount ?? 0)));
+            $beforeWht = max(0, $grossTp - $ownMargin) + $purchaseTax;
+
+            $advTax = 0;
+            if ((float)($r->item_wht_amount ?? 0) > 0) {
+                $advTax = (float)$r->item_wht_amount;
+            } elseif ((float)($r->item_wht_percent ?? 0) > 0) {
+                $advTax = $beforeWht * ((float)$r->item_wht_percent / 100.0);
+            } else {
+                $purBeforeWht = (float)($r->total_value_after_discount ?? 0) + (float)($r->total_gst ?? 0);
+                if ((float)($r->pur_wht_amount ?? 0) > 0 && $purBeforeWht > 0) {
+                    $advTax = ((float)$r->line_total / $purBeforeWht) * (float)$r->pur_wht_amount;
+                } elseif ((float)($r->pur_wht_percent ?? 0) > 0) {
+                    $advTax = $beforeWht * ((float)$r->pur_wht_percent / 100.0);
+                }
+            }
+
+            $stockValueAsset = $beforeWht + $advTax;
+            $otherDiscLiability = $custDisc + $returnClaims;
+            $netPayable = (float)$r->line_total;
+
+            $ppb = (float)($r->pieces_per_box > 0 ? $r->pieces_per_box : 1);
+            if ($r->boxes_qty > 0 || $r->loose_qty > 0) {
+                $pieces = ((int)$r->boxes_qty * $ppb) + (int)$r->loose_qty;
+            } elseif (in_array(strtolower($r->unit ?? ''), ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl'])) {
+                $pieces = (float)$r->qty * $ppb;
+            } else {
+                $pieces = (float)$r->qty;
+            }
+
+            $rows[] = [
+                'purchase_id' => $r->purchase_id,
+                'invoice_no' => $r->invoice_no ?: ('#' . $r->purchase_id),
+                'purchase_date' => $r->purchase_date ? date('d-M-Y', strtotime($r->purchase_date)) : '—',
+                'vendor_name' => $r->vendor_name ?: '—',
+                'item_code' => $r->item_code ?: '',
+                'item_name' => $r->item_name ?: 'Item',
+                'pieces' => $pieces,
+                'gross_tp' => round($grossTp, 2),
+                'own_margin' => round($ownMargin, 2),
+                'purchase_tax' => round($purchaseTax, 2),
+                'adv_tax' => round($advTax, 2),
+                'stock_value_asset' => round($stockValueAsset, 2),
+                'customer_disc' => round($custDisc, 2),
+                'return_claims' => round($returnClaims, 2),
+                'return_heads' => implode(', ', $headLabels),
+                'other_disc_liability' => round($otherDiscLiability, 2),
+                'net_payable' => round($netPayable, 2),
+            ];
+
+            $totals['gross_tp'] += $grossTp;
+            $totals['own_margin'] += $ownMargin;
+            $totals['purchase_tax'] += $purchaseTax;
+            $totals['adv_tax'] += $advTax;
+            $totals['stock_value_asset'] += $stockValueAsset;
+            $totals['customer_disc'] += $custDisc;
+            $totals['return_claims'] += $returnClaims;
+            $totals['other_disc_liability'] += $otherDiscLiability;
+            $totals['net_payable'] += $netPayable;
+        }
+
+        foreach ($totals as $k => $v) {
+            $totals[$k] = round($v, 2);
+        }
+
+        return response()->json([
+            'rows' => $rows,
+            'totals' => $totals,
+        ]);
+    }
+
     public function recovery_report()
     {
         return view('admin_panel.reporting.recovery_report');

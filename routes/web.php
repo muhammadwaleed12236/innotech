@@ -614,6 +614,8 @@ Route::middleware('auth')->group(function () {
     
     Route::get('/report/balance-sheet', [ReportingController::class, 'balance_sheet_report'])->name('report.balance_sheet');
     Route::get('/report/balance-sheet-fetch', [ReportingController::class, 'fetch_balance_sheet'])->name('report.balance_sheet.fetch');
+    Route::get('/report/stock-valuation-audit', [ReportingController::class, 'stockValuationAudit'])->name('report.stock_valuation_audit');
+    Route::get('/report/stock-valuation-audit/fetch', [ReportingController::class, 'fetchStockValuationAudit'])->name('report.stock_valuation_audit.fetch');
 
     Route::get('/report/trial-balance', [ReportingController::class, 'trial_balance_report'])->name('report.trial_balance');
     Route::get('/report/trial-balance-fetch', [ReportingController::class, 'fetch_trial_balance'])->name('report.trial_balance.fetch');
