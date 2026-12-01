@@ -7,8 +7,10 @@
     .kpi-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 3px; }
     .kpi-val { font-size: 16px; font-weight: 800; font-family: monospace; }
     .audit-table-wrap { background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden; }
-    .audit-table thead th { background: #1e293b; color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 9px 8px; white-space: nowrap; }
-    .audit-table tbody td { font-size: 12px; padding: 7px 8px; vertical-align: middle; }
+    .audit-table { width: 100%; table-layout: fixed; }
+    .audit-table thead th { background: #1e293b; color: #fff; font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 7px 6px; white-space: normal; line-height: 1.2; vertical-align: middle; }
+    .audit-table tbody td { font-size: 11.5px; padding: 6px 6px; vertical-align: middle; word-break: break-word; }
+    .audit-table tfoot td { font-size: 11.5px; padding: 6px 6px; word-break: break-word; }
     @media print { .no-print, header, .sidebar, .navbar, footer { display: none !important; } .audit-page { padding: 0; background: #fff; } }
 </style>
 
@@ -72,16 +74,16 @@
             <table class="table table-sm table-hover table-bordered mb-0 audit-table">
                 <thead>
                     <tr>
-                        <th>#</th>
-                        <th>Invoice #</th>
-                        <th>Date</th>
-                        <th>Customer</th>
-                        <th>Item</th>
-                        <th class="text-end">Qty (Pcs)</th>
-                        <th class="text-end">Gross Sale</th>
-                        <th class="text-end" style="color:#fde68a;">(-) Customer Disc</th>
-                        <th class="text-end">(+) Tax</th>
-                        <th class="text-end" style="background:#15803d;">Net Sale</th>
+                        <th style="width: 3%;">#</th>
+                        <th style="width: 9%;">Invoice #</th>
+                        <th style="width: 8%;">Date</th>
+                        <th style="width: 14%;">Customer</th>
+                        <th style="width: 24%;">Item</th>
+                        <th class="text-end" style="width: 8%;">Qty (Pcs)</th>
+                        <th class="text-end" style="width: 9%;">Gross Sale</th>
+                        <th class="text-end" style="width: 8%; color:#fde68a;">(-) Cust. Disc</th>
+                        <th class="text-end" style="width: 8%;">(+) Tax</th>
+                        <th class="text-end" style="width: 9%; background:#15803d;">Net Sale</th>
                     </tr>
                 </thead>
                 <tbody id="custBody">

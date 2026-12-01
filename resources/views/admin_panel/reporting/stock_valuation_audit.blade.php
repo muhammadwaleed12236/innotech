@@ -35,19 +35,34 @@
         overflow: hidden;
         box-shadow: 0 1px 3px rgba(15, 23, 42, .05);
     }
+    .audit-table {
+        width: 100%;
+        table-layout: fixed;
+    }
     .audit-table thead th {
         background: #1e293b;
         color: #fff;
-        font-size: 11px;
+        font-size: 9.5px;
         font-weight: 700;
         text-transform: uppercase;
-        padding: 9px 8px;
-        white-space: nowrap;
+        padding: 6px 4px;
+        white-space: normal;
+        line-height: 1.2;
+        vertical-align: middle;
         border-color: #334155;
+        word-break: break-word;
     }
     .audit-table tbody td {
-        font-size: 12px;
-        padding: 7px 8px;
+        font-size: 11px;
+        padding: 5px 4px;
+        vertical-align: middle;
+        word-break: break-word;
+    }
+    .audit-table tfoot td {
+        font-size: 11px;
+        padding: 6px 4px;
+        word-break: break-word;
+    }
         vertical-align: middle;
     }
     @media print {
@@ -140,21 +155,21 @@
             <table class="table table-sm table-hover table-bordered mb-0 audit-table">
                 <thead>
                     <tr>
-                        <th>#</th>
-                        <th>Invoice #</th>
-                        <th>Date</th>
-                        <th>Vendor</th>
-                        <th>Item</th>
-                        <th>Batch / Exp</th>
-                        <th class="text-end">Qty (Pcs)</th>
-                        <th class="text-end">Gross TP</th>
-                        <th class="text-end" style="color:#d8b4fe;">(-) Own Margin</th>
-                        <th class="text-end">(+) Purchase Tax</th>
-                        <th class="text-end">(+) Adv Tax (0.1%)</th>
-                        <th class="text-end" style="background:#0369a1;">Stock Value (Asset)</th>
-                        <th class="text-end" style="background:#991b1b;">Other Disc (Liability)</th>
-                        <th class="text-end">Net Payable</th>
-                        <th class="text-center no-print">History</th>
+                        <th style="width: 2.5%;">#</th>
+                        <th style="width: 7%;">Invoice #</th>
+                        <th style="width: 6.5%;">Date</th>
+                        <th style="width: 8%;">Vendor</th>
+                        <th style="width: 21%;">Item</th>
+                        <th style="width: 7%;">Batch / Exp</th>
+                        <th class="text-end" style="width: 5.5%;">Qty</th>
+                        <th class="text-end" style="width: 6.5%;">Gross TP</th>
+                        <th class="text-end" style="width: 6%; color:#d8b4fe;">(-) Own Margin</th>
+                        <th class="text-end" style="width: 6.5%;">(+) Pur. Tax</th>
+                        <th class="text-end" style="width: 5.5%;">(+) Adv Tax</th>
+                        <th class="text-end" style="width: 6.5%; background:#0369a1;">Stock Value</th>
+                        <th class="text-end" style="width: 6%; background:#991b1b;">Other Disc</th>
+                        <th class="text-end" style="width: 6.5%;">Net Payable</th>
+                        <th class="text-center no-print" style="width: 3%;">Hist</th>
                     </tr>
                 </thead>
                 <tbody id="auditBody">
