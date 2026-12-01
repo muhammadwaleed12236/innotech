@@ -436,8 +436,17 @@
         }
 
         /* Product Description Cell */
-        .sales-table tbody .col-product {
-            min-width: 260px;
+        .sales-table thead th.col-product,
+        .sales-table tbody .col-product,
+        .sales-table tbody td:nth-child(2) {
+            width: 210px !important;
+            min-width: 210px !important;
+            max-width: 210px !important;
+            overflow: hidden !important;
+        }
+        .sales-table tbody td:nth-child(2) .select2-container {
+            width: 100% !important;
+            max-width: 206px !important;
         }
 
         .sales-table tbody .select2-container .select2-selection--single {
@@ -826,7 +835,7 @@
                         <thead>
                             <tr>
                                 <th style="width: 28px;" class="text-center">#</th>
-                                <th class="col-product text-center" style="width: 280px; min-width: 260px;">Item</th>
+                                <th class="col-product text-center" style="width: 210px; min-width: 210px; max-width: 210px;">Item</th>
                                 <th style="width: 65px;" class="text-center" title="Unit / Carton">Carton</th>
                                 <th style="width: 65px;" class="text-center">Qty</th>
                                 <th style="width: 95px;" class="text-center" title="Retail Value Exc. All Taxes">Retail<br>Value</th>

@@ -454,6 +454,26 @@
         .sales-table thead th.col-product {
             text-align: left !important;
             padding-left: 10px !important;
+            width: 210px !important;
+            min-width: 210px !important;
+            max-width: 210px !important;
+        }
+        .sales-table tbody td:nth-child(2) {
+            width: 210px !important;
+            min-width: 210px !important;
+            max-width: 210px !important;
+            overflow: hidden !important;
+        }
+        .sales-table tbody td:nth-child(2) .select2-container {
+            width: 100% !important;
+            max-width: 206px !important;
+        }
+        .sales-table tbody td:nth-child(2) .select2-selection__rendered {
+            max-width: 185px !important;
+            overflow: hidden !important;
+            text-overflow: ellipsis !important;
+            white-space: nowrap !important;
+            display: block !important;
         }
 
         /* Single-Row Compact WHT (0.1%) Cell */
@@ -977,7 +997,7 @@
                         <thead>
                             <tr>
                                 <th style="width: 30px;" class="text-center">#</th>
-                                <th class="col-product text-left" style="width: 280px; min-width: 260px;">Item</th>
+                                <th class="col-product text-left" style="width: 210px; min-width: 210px; max-width: 210px;">Item</th>
                                 <th style="width: 65px;" class="text-center" title="Unit / Carton">Carton</th>
                                 <th style="width: 65px;" class="text-center">Qty</th>
                                 <th style="width: 95px;" class="text-center" title="Retail Value Exc. All Taxes">Retail<br>Value</th>
