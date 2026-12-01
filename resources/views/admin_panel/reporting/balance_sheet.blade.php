@@ -432,6 +432,13 @@
                                     <td class="bs-sub-row"><i class="fas fa-boxes-stacked text-warning me-2"></i>Inventory on Hand <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
                                     <td class="bs-amount text-dark" id="lblInventory">Rs 0.00</td>
                                 </tr>
+                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" title="Click to view Discount Reconciliation Report">
+                                    <td class="bs-sub-row">
+                                        <i class="fas fa-tag me-2" style="color: #7e22ce;"></i>Our Discount / Margin <span class="badge bg-purple-subtle text-purple border ms-1" style="font-size:9px; background:#faf5ff; color:#7e22ce; border-color:#e9d5ff !important;">Asset</span>
+                                        <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i>
+                                    </td>
+                                    <td class="bs-amount fw-bold" style="color: #7e22ce;" id="lblOurDiscountAsset">Rs 0.00</td>
+                                </tr>
                                 <tr class="bs-subtotal-row">
                                     <td class="fw-bold text-dark">Total Current Assets</td>
                                     <td class="bs-amount text-primary fs-6" id="lblCurrentAssetsTotal">Rs 0.00</td>
@@ -493,9 +500,19 @@
                                     <td class="bs-sub-row"><i class="fas fa-truck-field text-danger me-2"></i>Accounts Payable (Vendors) <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
                                     <td class="bs-amount text-danger" id="lblPayables">Rs 0.00</td>
                                 </tr>
-                                <tr class="bs-clickable-row" id="rowCompanyDiscount" onclick="openCompDiscLedger()" title="Click to view Company Discount & Claims Ledger" style="display: none;">
-                                    <td class="bs-sub-row"><i class="fas fa-handshake-angle text-warning me-2"></i>Company Discount & Claims (برائے کسٹمرز) <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
-                                    <td class="bs-amount text-warning" id="lblCompanyDiscount">Rs 0.00</td>
+                                <tr class="bs-clickable-row" id="rowCustomerDiscLiability" onclick="openCompDiscLedger()" title="Click to view Company Discount & Claims Ledger" style="display: none;">
+                                    <td class="bs-sub-row">
+                                        <i class="fas fa-users text-warning me-2"></i>Customer Discount Liability (کسٹمر ڈسکاؤنٹ)
+                                        <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i>
+                                    </td>
+                                    <td class="bs-amount text-warning fw-bold" id="lblCustomerDiscLiability">Rs 0.00</td>
+                                </tr>
+                                <tr class="bs-clickable-row" id="rowReturnClaimsLiability" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" title="Click to view Return / Expiry / Custom Claims Breakdown" style="display: none;">
+                                    <td class="bs-sub-row">
+                                        <i class="fas fa-rotate-left text-danger me-2"></i>Return / Expiry &amp; Claims Liability
+                                        <div id="customHeadsBadges" class="mt-1 d-flex flex-wrap gap-1" style="padding-left: 22px;"></div>
+                                    </td>
+                                    <td class="bs-amount text-danger fw-bold" id="lblReturnClaimsLiability">Rs 0.00</td>
                                 </tr>
                                 <tr class="bs-subtotal-row">
                                     <td class="fw-bold text-dark">Total Current Liabilities & Claims</td>
@@ -506,12 +523,28 @@
 
                         {{-- OWNER'S EQUITY SECTION --}}
                         <div class="bs-section-title d-flex justify-content-between align-items-center mt-3">
-                            <span><i class="fas fa-chart-pie text-success me-1"></i>Owner's Equity</span>
-                            <span class="text-muted" style="font-size: 10px;">Net Capital Base</span>
+                            <span><i class="fas fa-chart-pie text-success me-1"></i>Owner's Equity &amp; Trade Margin Profit</span>
+                            <span class="text-muted" style="font-size: 10px;">Trade Value Margin Basis</span>
                         </div>
 
                         <table class="bs-table">
                             <tbody>
+                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" title="Click to view Discount Reconciliation">
+                                    <td class="bs-sub-row"><i class="fas fa-coins text-primary me-2"></i>Total Trade Value (Purchases)</td>
+                                    <td class="bs-amount text-dark" id="lblEqTradeValue">Rs 0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="bs-sub-row"><i class="fas fa-tag me-2" style="color:#7e22ce;"></i>Our Margin / Discount Asset</td>
+                                    <td class="bs-amount fw-bold" style="color:#7e22ce;" id="lblEqOurMargin">Rs 0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="bs-sub-row"><i class="fas fa-receipt text-danger me-2"></i>Less: Operating Expenses</td>
+                                    <td class="bs-amount text-danger" id="lblEqExpenses">Rs 0.00</td>
+                                </tr>
+                                <tr style="background: #f0fdf4;">
+                                    <td class="bs-sub-row fw-bold text-success"><i class="fas fa-chart-line text-success me-2"></i>Net Profit (Our Margin - Expenses)</td>
+                                    <td class="bs-amount fw-bold text-success" id="lblEqNetTradeProfit">Rs 0.00</td>
+                                </tr>
                                 <tr class="bs-clickable-row" onclick="window.open('{{ route('report.profit_loss') }}', '_blank')" title="Click to view Profit & Loss Report">
                                     <td class="bs-sub-row"><i class="fas fa-user-shield text-success me-2"></i>Owner's Capital & Retained Earnings <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
                                     <td class="bs-amount text-success" id="lblEquity">Rs 0.00</td>
@@ -554,58 +587,58 @@
 
             <div class="card-body p-3">
                 <div class="row g-2 mb-3">
-                    {{-- 1. Humara Discount --}}
+                    {{-- 1. Humara Discount (Asset) --}}
                     <div class="col-12 col-md-3">
                         <div class="p-3 rounded-3 border h-100" style="background: #faf5ff; border-color: #e9d5ff !important;">
                             <div class="d-flex align-items-center justify-content-between mb-1">
-                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #7e22ce;">ہمارا ڈسکاؤنٹ (Our Margin)</span>
+                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #7e22ce;">Our Margin (Asset)</span>
                                 <i class="fas fa-tag fs-6" style="color: #a855f7;"></i>
                             </div>
                             <div class="fs-5 fw-bold font-monospace" style="color: #6b21a8;" id="cardOurDiscount">Rs 0.00</div>
                             <div class="text-muted small mt-1" style="font-size: 10.5px;">
-                                <i class="fas fa-check-circle text-success me-1"></i>پرچیز میں ملا ہوا ہمارا خالص مارجن / ڈسکاؤنٹ
+                                <i class="fas fa-check-circle text-success me-1"></i>ہمارا ڈسکاؤنٹ / مارجن (Asset)
                             </div>
                         </div>
                     </div>
 
-                    {{-- 2. Company Discount for Customers --}}
+                    {{-- 2. Customer Discount Liability --}}
                     <div class="col-12 col-md-3">
                         <div class="p-3 rounded-3 border h-100 bs-clickable-pill" onclick="openCompDiscLedger()" style="background: #fffbeb; border-color: #fde68a !important;" title="Click to view Company Discount Ledger">
                             <div class="d-flex align-items-center justify-content-between mb-1">
-                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #b45309;">کمپنی ڈسکاؤنٹ برائے کسٹمرز</span>
-                                <i class="fas fa-handshake fs-6" style="color: #f59e0b;"></i>
+                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #b45309;">Customer Discount (Liab)</span>
+                                <i class="fas fa-users fs-6" style="color: #f59e0b;"></i>
                             </div>
                             <div class="fs-5 fw-bold font-monospace" style="color: #b45309;" id="cardCompCustDiscount">Rs 0.00</div>
                             <div class="text-muted small mt-1" style="font-size: 10.5px;">
-                                <i class="fas fa-building text-warning me-1"></i>کمپنی کی طرف سے کسٹمرز کے لیے دیا گیا فنڈ <i class="fas fa-arrow-up-right-from-square text-primary ms-1" style="font-size: 9px;"></i>
+                                <i class="fas fa-receipt text-warning me-1"></i>Sales Passed: <span id="cardCustSalesDiscount" class="fw-bold">Rs 0.00</span>
                             </div>
                         </div>
                     </div>
 
-                    {{-- 3. Sales Discount Given to Customers --}}
+                    {{-- 3. Return / Expiry & Custom Claims Liability --}}
                     <div class="col-12 col-md-3">
-                        <div class="p-3 rounded-3 border h-100 bs-clickable-pill" onclick="window.open('{{ route('report.sale') }}', '_blank')" style="background: #f0fdf4; border-color: #bbf7d0 !important;" title="Click to view Sales Report">
+                        <div class="p-3 rounded-3 border h-100 bs-clickable-pill" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" style="background: #fef2f2; border-color: #fecaca !important;" title="Click to view Return & Custom Claims Breakdown">
                             <div class="d-flex align-items-center justify-content-between mb-1">
-                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #15803d;">کسٹمرز کو دیا گیا سیلز ڈسکاؤنٹ</span>
-                                <i class="fas fa-cart-shopping fs-6" style="color: #22c55e;"></i>
+                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #b91c1c;">Return / Claims (Liab)</span>
+                                <i class="fas fa-rotate-left fs-6" style="color: #ef4444;"></i>
                             </div>
-                            <div class="fs-5 fw-bold font-monospace" style="color: #166534;" id="cardCustSalesDiscount">Rs 0.00</div>
+                            <div class="fs-5 fw-bold font-monospace" style="color: #991b1b;" id="cardReturnClaims">Rs 0.00</div>
                             <div class="text-muted small mt-1" style="font-size: 10.5px;">
-                                <i class="fas fa-receipt text-success me-1"></i>سیلز انوائسز پر کسٹمرز کو پاس کیا گیا ڈسکاؤنٹ
+                                <i class="fas fa-shield-halved text-danger me-1"></i>ریٹرن / ایکسپائری / کسٹم کلیمز (Liability)
                             </div>
                         </div>
                     </div>
 
-                    {{-- 4. Company Discount Ledger Balance --}}
+                    {{-- 4. Net Trade Margin Profit --}}
                     <div class="col-12 col-md-3">
-                        <div class="p-3 rounded-3 border h-100 bs-clickable-pill" onclick="openCompDiscLedger()" style="background: #f8fafc; border-color: #cbd5e1 !important;" title="Click to view Company Discount Account Ledger">
+                        <div class="p-3 rounded-3 border h-100 bs-clickable-pill" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" style="background: #f0fdf4; border-color: #bbf7d0 !important;" title="Net Profit = Our Margin (Asset) - Operating Expenses">
                             <div class="d-flex align-items-center justify-content-between mb-1">
-                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #334155;">کمپنی کلیمز لیجر بیلنس</span>
-                                <i class="fas fa-scale-balanced fs-6" style="color: #64748b;"></i>
+                                <span class="fw-bold text-uppercase" style="font-size: 11px; color: #15803d;">Net Profit (Trade Margin)</span>
+                                <i class="fas fa-chart-line fs-6" style="color: #22c55e;"></i>
                             </div>
-                            <div class="fs-5 fw-bold font-monospace text-primary" id="cardCompanyLedgerBal">Rs 0.00</div>
+                            <div class="fs-5 fw-bold font-monospace text-success" id="cardNetTradeProfit">Rs 0.00</div>
                             <div class="text-muted small mt-1" style="font-size: 10.5px;">
-                                <i class="fas fa-book text-primary me-1"></i>لیجر اکاؤنٹ کا نیٹ بیلنس (اکاؤنٹ #<span id="txtCompAccId">6</span>) <i class="fas fa-arrow-up-right-from-square text-primary ms-1" style="font-size: 9px;"></i>
+                                <i class="fas fa-calculator text-success me-1"></i>Our Margin - Expenses (Not Purchase Price)
                             </div>
                         </div>
                     </div>
@@ -615,23 +648,25 @@
                 <div class="border rounded-3 overflow-hidden">
                     <div class="d-flex align-items-center justify-content-between p-2 px-3 bg-light border-bottom">
                         <span class="fw-bold text-dark small">
-                            <i class="fas fa-list-check text-primary me-1"></i>پرچیز انوائسز بریک ڈاؤن (ہمارا حصہ بمقابلہ کمپنی کسٹمر ڈسکاؤنٹ)
+                            <i class="fas fa-list-check text-primary me-1"></i>Purchase Invoices Split (Trade Value &rarr; Our Asset vs Customer &amp; Return Liabilities)
                         </span>
                         <a href="{{ route('Purchase.home') }}" target="_blank" class="text-primary text-decoration-none small fw-semibold">
-                            تمام پرچیز انوائسز دیکھیں <i class="fas fa-arrow-up-right-from-square ms-1" style="font-size: 9.5px;"></i>
+                            View All Purchases <i class="fas fa-arrow-up-right-from-square ms-1" style="font-size: 9.5px;"></i>
                         </a>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover align-middle mb-0" style="font-size: 12px;">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="ps-3" style="width: 14%;">Invoice #</th>
-                                    <th style="width: 11%;">Date</th>
-                                    <th style="width: 20%;">Vendor</th>
-                                    <th class="text-end" style="width: 13%;">Trade Value</th>
-                                    <th class="text-end" style="color: #7e22ce; width: 14%;">ہمارا ڈسکاؤنٹ</th>
-                                    <th class="text-end" style="color: #b45309; width: 14%;">کمپنی ڈسکاؤنٹ (Customers)</th>
-                                    <th class="text-end text-primary pe-3" style="width: 14%;">ہماری پڑت (Landed)</th>
+                                    <th class="ps-3">Invoice #</th>
+                                    <th>Date</th>
+                                    <th>Vendor</th>
+                                    <th class="text-end">Trade Value</th>
+                                    <th class="text-end">Overall Disc</th>
+                                    <th class="text-end" style="color: #7e22ce;">Our Margin (Asset)</th>
+                                    <th class="text-end" style="color: #b45309;">Customer (Liab)</th>
+                                    <th class="text-end" style="color: #b91c1c;">Return / Claims (Liab)</th>
+                                    <th class="text-end text-primary pe-3">Net Payable</th>
                                 </tr>
                             </thead>
                             <tbody id="purchasesDiscountsTableBody">
@@ -724,35 +759,61 @@
 
                 let receivables = res.assets ? (res.assets.receivables || 0) : 0;
                 let inventory = res.assets ? (res.assets.inventory || 0) : 0;
+                let ourDiscAsset = res.assets ? (res.assets.our_discount_asset || 0) : 0;
                 let currentAssetsTotal = res.assets ? (res.assets.current_total || 0) : 0;
                 let fixedAssetsTotal = res.assets ? (res.assets.fixed_total || 0) : 0;
                 let assetsTotal = res.assets ? (res.assets.total || 0) : 0;
 
                 $("#lblReceivables").text(fmt(receivables));
                 $("#lblInventory").text(fmt(inventory));
+                $("#lblOurDiscountAsset").text(fmt(ourDiscAsset));
                 $("#lblCurrentAssetsTotal").text(fmt(currentAssetsTotal));
                 $("#lblFixedAssetsTotal").text(fmt(fixedAssetsTotal));
                 $("#lblAssetsGrandTotal").text(fmt(assetsTotal));
 
                 // 2. Liabilities & Equity Calculation & Render
                 let payables = res.liabilities ? (res.liabilities.payables || 0) : 0;
-                let compDisc = res.liabilities ? (res.liabilities.company_discount || 0) : 0;
+                let custDiscLiab = res.liabilities ? (res.liabilities.customer_discount_liability || 0) : 0;
+                let retClaimsLiab = res.liabilities ? (res.liabilities.return_claims_liability || 0) : 0;
+                let customHeads = res.liabilities ? (res.liabilities.custom_heads_breakdown || []) : [];
                 let liabTotal = res.liabilities ? (res.liabilities.current_total || 0) : 0;
                 let equity = res.liabilities ? (res.liabilities.equity || 0) : 0;
                 let liabEquityTotal = res.liabilities ? (res.liabilities.total || 0) : 0;
 
                 $("#lblPayables").text(fmt(payables));
-                if (compDisc > 0) {
-                    $("#rowCompanyDiscount").show();
-                    $("#lblCompanyDiscount").text(fmt(compDisc));
+                if (custDiscLiab > 0) {
+                    $("#rowCustomerDiscLiability").show();
+                    $("#lblCustomerDiscLiability").text(fmt(custDiscLiab));
                 } else {
-                    $("#rowCompanyDiscount").hide();
+                    $("#rowCustomerDiscLiability").hide();
+                }
+
+                if (retClaimsLiab > 0) {
+                    $("#rowReturnClaimsLiability").show();
+                    $("#lblReturnClaimsLiability").text(fmt(retClaimsLiab));
+                    let hHtml = '';
+                    customHeads.forEach(ch => {
+                        hHtml += `<span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 9.5px;">${ch.head}: ${fmt(ch.amount)}</span>`;
+                    });
+                    $("#customHeadsBadges").html(hHtml);
+                } else {
+                    $("#rowReturnClaimsLiability").hide();
+                    $("#customHeadsBadges").html('');
                 }
 
                 $("#lblLiabTotal").text(fmt(liabTotal));
                 $("#lblEquity").text(fmt(equity));
                 $("#lblEquityTotal").text(fmt(equity));
                 $("#lblLiabEquityGrandTotal").text(fmt(liabEquityTotal));
+
+                // Trade Margin Profit Summary in Equity Section
+                if (res.trade_profit) {
+                    $("#lblEqTradeValue").text(fmt(res.trade_profit.total_trade_value));
+                    $("#lblEqOurMargin").text(fmt(res.trade_profit.our_margin_asset));
+                    $("#lblEqExpenses").text(fmt(res.trade_profit.total_expenses));
+                    $("#lblEqNetTradeProfit").text(fmt(res.trade_profit.net_trade_profit));
+                    $("#cardNetTradeProfit").text(fmt(res.trade_profit.net_trade_profit));
+                }
 
                 // 3. Update Stat Pills (Desktop & Mobile)
                 $("#pillAssets, #mobPillAssets").text(fmt(assetsTotal));
@@ -763,12 +824,12 @@
                 if (res.discounts_summary) {
                     let ds = res.discounts_summary;
                     currentCompDiscAccId = ds.company_discount_account_id || 6;
-                    $("#txtCompAccId").text(currentCompDiscAccId);
 
                     $("#pillOurDiscount, #cardOurDiscount, #mobPillOurDiscount").text(fmt(ds.our_discount));
-                    $("#pillCompanyDiscount, #cardCompCustDiscount, #mobPillCompanyDiscount").text(fmt(ds.company_discount_customers));
+                    $("#pillCompanyDiscount, #mobPillCompanyDiscount").text(fmt(ds.company_discount_customers));
+                    $("#cardCompCustDiscount").text(fmt(ds.customer_discount_liability));
                     $("#cardCustSalesDiscount").text(fmt(ds.customer_sales_discount));
-                    $("#cardCompanyLedgerBal").text(fmt(ds.company_claims_balance));
+                    $("#cardReturnClaims").text(fmt(ds.return_claims_liability));
 
                     // Populate purchases breakdown table
                     let pRows = '';
@@ -776,18 +837,11 @@
                         ds.purchases_with_discounts.forEach(p => {
                             let invUrl = `{{ url('/purchase') }}/${p.id}/invoice`;
                             let tVal = parseFloat(p.total_trade_value || 0);
+                            let overallD = parseFloat(p.discount || 0);
                             let ourD = parseFloat(p.our_disc_amount || 0);
                             let custD = parseFloat(p.customer_disc_amount || 0);
-                            let billD = parseFloat(p.discount || 0);
-                            if (ourD <= 0 && billD > 0) {
-                                ourD = custD > 0 ? Math.max(0, billD - custD) : billD;
-                            }
-                            if (custD <= 0 && billD > ourD) {
-                                custD = Math.max(0, billD - ourD);
-                            }
-                            let gst = parseFloat(p.total_gst || 0);
-                            let wht = parseFloat(p.wht_amount || 0);
-                            let landing = Math.max(0, tVal - ourD) + gst + wht;
+                            let retD = parseFloat(p.return_claims_amount || 0);
+                            let netAmt = parseFloat(p.net_amount || 0);
 
                             pRows += `<tr class="bs-clickable-row" onclick="window.open('${invUrl}', '_blank')" title="Click to view Purchase Invoice #${p.invoice_no}">
                                 <td class="ps-3 font-monospace">
@@ -798,13 +852,15 @@
                                 <td>${p.purchase_date ? p.purchase_date.split('T')[0] : '—'}</td>
                                 <td class="fw-semibold text-dark">${p.vendor_name || '—'}</td>
                                 <td class="text-end font-monospace">${fmt(tVal)}</td>
+                                <td class="text-end font-monospace text-muted">${overallD > 0 ? fmt(overallD) : '—'}</td>
                                 <td class="text-end font-monospace fw-bold" style="color: #7e22ce;">${ourD > 0 ? fmt(ourD) : '—'}</td>
                                 <td class="text-end font-monospace fw-bold" style="color: #b45309;">${custD > 0 ? fmt(custD) : '—'}</td>
-                                <td class="text-end font-monospace fw-bold text-primary pe-3">${fmt(landing)}</td>
+                                <td class="text-end font-monospace fw-bold" style="color: #b91c1c;">${retD > 0 ? fmt(retD) : '—'}</td>
+                                <td class="text-end font-monospace fw-bold text-primary pe-3">${fmt(netAmt)}</td>
                             </tr>`;
                         });
                     } else {
-                        pRows = `<tr><td colspan="7" class="text-center py-3 text-muted">اس تاریخ تک کوئی ڈسکاؤنٹ پرچیز نہیں ملی۔</td></tr>`;
+                        pRows = `<tr><td colspan="9" class="text-center py-3 text-muted">No discounted purchases found up to this date.</td></tr>`;
                     }
                     $("#purchasesDiscountsTableBody").html(pRows);
                 }

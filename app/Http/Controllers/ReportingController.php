@@ -3282,9 +3282,8 @@ class ReportingController extends Controller
     public function fetch_balance_sheet(Request $request)
     {
         $date = $request->date ?: date('Y-m-d');
-        // Let's get "As Of Date" balances. If a future date is given, it still acts up to that point.
-        // We will include ending day inclusive so we add time OR use <=
         $dateEnd = $date . ' 23:59:59';
+        $branchId = $this->getBranchScopeId();
 
         $balanceService = app(\App\Services\BalanceService::class);
 
@@ -3312,14 +3311,15 @@ class ReportingController extends Controller
         $totalCashBank = 0;
 
         foreach ($assetAccounts as $acc) {
-            // Need balance up to Date from Journal Entries
-            $balance = DB::table('journal_entries')
+            $jeQuery = DB::table('journal_entries')
                 ->where('account_id', $acc->id)
-                ->where('entry_date', '<=', $dateEnd)
-                ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as total')
-                ->value('total') ?? 0;
-            
-            $computed_balance = $acc->opening_balance + $balance;
+                ->where('entry_date', '<=', $dateEnd);
+            if ($branchId !== null && \Illuminate\Support\Facades\Schema::hasColumn('journal_entries', 'branch_id')) {
+                $jeQuery->where('branch_id', $branchId);
+            }
+            $balance = $jeQuery->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as total')->value('total') ?? 0;
+
+            $computed_balance = ($branchId === null ? $acc->opening_balance : 0) + $balance;
             if ($computed_balance != 0) {
                 $cashAccounts[] = [
                     'id' => $acc->id,
@@ -3332,6 +3332,7 @@ class ReportingController extends Controller
 
         // Account Receivables
         $custQuery = DB::table('customers');
+        if ($branchId !== null) $custQuery->where('branch_id', $branchId);
         if ($request->province && $request->province !== 'all') $custQuery->where('province', $request->province);
         if ($request->city && $request->city !== 'all') $custQuery->where('city', $request->city);
         if ($request->area && $request->area !== 'all') $custQuery->where('area', $request->area);
@@ -3344,9 +3345,14 @@ class ReportingController extends Controller
             }
         }
 
-        // Stock in Trade / Inventory Valuation (Accurate weighted average stock valuation matching Item Stock Report)
+        // Stock in Trade / Inventory Valuation
+        $whIdParam = 'all';
+        if ($branchId !== null) {
+            $branchWhId = DB::table('warehouses')->where('branch_id', $branchId)->value('id');
+            $whIdParam = $branchWhId ?: -1;
+        }
         $stockReq = new Request([
-            'warehouse_id' => 'all',
+            'warehouse_id' => $whIdParam,
             'date_to' => $date,
             'report_mode' => 'summary'
         ]);
@@ -3354,56 +3360,141 @@ class ReportingController extends Controller
         $stockData = $stockRes->getData(true);
         $totalInventory = (float) ($stockData['grand_total'] ?? 0);
 
-        $currentAssetsTotal = $totalCashBank + $totalReceivables + $totalInventory;
-        $fixedAssetsTotal = 0; // if you have fixed assets head, you can add here
-        $totalAssets = $currentAssetsTotal + $fixedAssetsTotal;
-
-        // 2. Liabilities
-        $vendQuery = DB::table('vendors');
-        if ($request->province && $request->province !== 'all') $vendQuery->where('province', $request->province);
-        if ($request->city && $request->city !== 'all') $vendQuery->where('city', $request->city);
-        if ($request->area && $request->area !== 'all') $vendQuery->where('area', $request->area);
-        $vendors = $vendQuery->get();
-        $totalPayables = 0;
-        foreach ($vendors as $v) {
-            $bal = $balanceService->getVendorBalanceBeforeDate($v->id, $dateEnd);
-            if ($bal > 0) {
-                $totalPayables += $bal; // Vendor Balance (Cr is positive from BalanceService view)
-            }
-        }
-
-        // Discounts & Company Claims Breakdown up to $dateEnd
-        $itemDiscs = DB::table('purchase_items')
-            ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+        // 2. Discounts & Company Claims Breakdown up to $dateEnd (Trade Value Basis)
+        // Overall Discount (e.g., 15%) splits into:
+        //   - Our Discount / Margin (e.g., 5%) -> ASSET & Profit Base
+        //   - Customer Discount Pool (e.g., 5%) -> LIABILITY (net of discounts given on sales)
+        //   - Return / Expiry / Custom Claims (e.g., 5%) -> LIABILITY
+        $purchasesList = DB::table('purchases')
+            ->leftJoin('vendors', 'vendors.id', '=', 'purchases.vendor_id')
+            ->whereNull('purchases.deleted_at')
             ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
             ->where('purchases.purchase_date', '<=', $dateEnd)
-            ->selectRaw('
-                COALESCE(SUM(purchase_items.item_discount), 0) as total_item_disc,
-                COALESCE(SUM(purchase_items.our_disc_amount), 0) as total_our_disc,
-                COALESCE(SUM(purchase_items.customer_disc_amount), 0) as total_cust_disc
-            ')->first();
+            ->when($branchId !== null, fn($q) => $q->where('purchases.branch_id', $branchId))
+            ->select(
+                'purchases.id',
+                'purchases.invoice_no',
+                'purchases.purchase_date',
+                'vendors.name as vendor_name',
+                'purchases.total_trade_value',
+                'purchases.subtotal',
+                'purchases.discount',
+                'purchases.additional_discount',
+                'purchases.company_disc_amount',
+                'purchases.our_disc_amount',
+                'purchases.customer_disc_amount',
+                'purchases.custom_disc_breakdown',
+                'purchases.total_gst',
+                'purchases.wht_amount',
+                'purchases.net_amount'
+            )
+            ->orderBy('purchases.purchase_date', 'desc')
+            ->get();
 
-        $purchDiscs = DB::table('purchases')
-            ->whereIn('status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
-            ->where('purchase_date', '<=', $dateEnd)
-            ->selectRaw('
-                COALESCE(SUM(total_trade_value), 0) as total_trade,
-                COALESCE(SUM(discount), 0) as total_bill_disc,
-                COALESCE(SUM(company_disc_amount), 0) as total_comp_disc,
-                COALESCE(SUM(our_disc_amount), 0) as total_our_disc,
-                COALESCE(SUM(customer_disc_amount), 0) as total_cust_disc
-            ')->first();
+        $purchaseIds = $purchasesList->pluck('id')->toArray();
+        $itemsByPurchase = collect();
+        if (!empty($purchaseIds)) {
+            $itemsByPurchase = DB::table('purchase_items')
+                ->whereIn('purchase_id', $purchaseIds)
+                ->select(
+                    'purchase_id',
+                    'trade_value',
+                    'item_discount',
+                    'company_disc_amount',
+                    'our_disc_amount',
+                    'customer_disc_amount',
+                    'custom_disc_breakdown'
+                )
+                ->get()
+                ->groupBy('purchase_id');
+        }
 
-        $ourDiscTotal = (float)($itemDiscs->total_our_disc > 0 ? $itemDiscs->total_our_disc : ($purchDiscs->total_our_disc ?? 0));
-        $totalPurchDisc = (float)($itemDiscs->total_item_disc > 0 ? $itemDiscs->total_item_disc : (($purchDiscs->total_comp_disc ?? 0) ?: ($purchDiscs->total_bill_disc ?? 0)));
-        $companyCustDiscTotal = max((float)($itemDiscs->total_cust_disc ?? 0), (float)($purchDiscs->total_cust_disc ?? 0), max(0, $totalPurchDisc - $ourDiscTotal));
+        $totalTradeValue = 0;
+        $totalPurchDisc = 0;
+        $ourDiscTotal = 0;
+        $customerDiscPool = 0;
+        $returnClaimsTotal = 0;
+        $customHeadsMap = [];
+        $purchasesWithDiscounts = [];
 
-        if ($ourDiscTotal <= 0 && $totalPurchDisc > 0) {
-            if ($companyCustDiscTotal > 0) {
-                $ourDiscTotal = max(0, $totalPurchDisc - $companyCustDiscTotal);
-            } else {
-                $ourDiscTotal = $totalPurchDisc;
+        foreach ($purchasesList as $p) {
+            $pTrade = (float)($p->total_trade_value > 0 ? $p->total_trade_value : ($p->subtotal > 0 ? $p->subtotal : $p->net_amount));
+            $totalTradeValue += $pTrade;
+
+            $pItems = $itemsByPurchase->get($p->id, collect());
+            $itemDiscSum = (float) $pItems->sum('item_discount');
+            $itemCompSum = (float) $pItems->sum('company_disc_amount');
+            $itemOurSum  = (float) $pItems->sum('our_disc_amount');
+            $itemCustSum = (float) $pItems->sum('customer_disc_amount');
+
+            $pOverallDisc = $itemCompSum > 0 ? $itemCompSum : ($itemDiscSum > 0 ? $itemDiscSum : ((float)$p->company_disc_amount > 0 ? (float)$p->company_disc_amount : ((float)$p->discount + (float)$p->additional_discount)));
+            $pOurDisc = $itemOurSum > 0 ? $itemOurSum : (float)$p->our_disc_amount;
+            $pCustDisc = $itemCustSum > 0 ? $itemCustSum : (float)$p->customer_disc_amount;
+
+            // Parse custom heads (Return, Expiry, Breakage, etc.) from items first, fallback to purchase header
+            $pCustomHeadsAmt = 0;
+            $itemHadCustom = false;
+            foreach ($pItems as $it) {
+                $cbList = is_string($it->custom_disc_breakdown) ? (json_decode($it->custom_disc_breakdown, true) ?: []) : (is_array($it->custom_disc_breakdown) ? $it->custom_disc_breakdown : []);
+                if (!empty($cbList)) {
+                    $itemHadCustom = true;
+                    foreach ($cbList as $cb) {
+                        $hName = trim($cb['head'] ?? 'Return / Claim');
+                        $hAmt = (float)($cb['amount'] ?? 0);
+                        if ($hAmt > 0) {
+                            $pCustomHeadsAmt += $hAmt;
+                            $customHeadsMap[$hName] = ($customHeadsMap[$hName] ?? 0) + $hAmt;
+                        }
+                    }
+                }
             }
+            if (!$itemHadCustom && !empty($p->custom_disc_breakdown)) {
+                $hdrCbList = is_string($p->custom_disc_breakdown) ? (json_decode($p->custom_disc_breakdown, true) ?: []) : (is_array($p->custom_disc_breakdown) ? $p->custom_disc_breakdown : []);
+                foreach ($hdrCbList as $cb) {
+                    $hName = trim($cb['head'] ?? 'Return / Claim');
+                    $hAmt = (float)($cb['amount'] ?? 0);
+                    if ($hAmt > 0) {
+                        $pCustomHeadsAmt += $hAmt;
+                        $customHeadsMap[$hName] = ($customHeadsMap[$hName] ?? 0) + $hAmt;
+                    }
+                }
+            }
+
+            // Fallback if no split was saved on older purchases
+            if ($pOurDisc <= 0 && $pCustDisc <= 0 && $pCustomHeadsAmt <= 0 && $pOverallDisc > 0) {
+                $pOurDisc = $pOverallDisc;
+            }
+
+            $totalPurchDisc += $pOverallDisc;
+            $ourDiscTotal += $pOurDisc;
+            $customerDiscPool += $pCustDisc;
+            $returnClaimsTotal += $pCustomHeadsAmt;
+
+            if ($pOverallDisc > 0 || $pOurDisc > 0 || $pCustDisc > 0 || $pCustomHeadsAmt > 0) {
+                $purchasesWithDiscounts[] = [
+                    'id' => $p->id,
+                    'invoice_no' => $p->invoice_no,
+                    'purchase_date' => $p->purchase_date,
+                    'vendor_name' => $p->vendor_name,
+                    'total_trade_value' => round($pTrade, 2),
+                    'discount' => round($pOverallDisc, 2),
+                    'our_disc_amount' => round($pOurDisc, 2),
+                    'customer_disc_amount' => round($pCustDisc, 2),
+                    'return_claims_amount' => round($pCustomHeadsAmt, 2),
+                    'total_gst' => round((float)$p->total_gst, 2),
+                    'wht_amount' => round((float)$p->wht_amount, 2),
+                    'net_amount' => round((float)$p->net_amount, 2),
+                ];
+            }
+        }
+        $purchasesWithDiscounts = array_slice($purchasesWithDiscounts, 0, 25);
+
+        $customHeadsBreakdown = [];
+        foreach ($customHeadsMap as $hName => $hAmt) {
+            $customHeadsBreakdown[] = [
+                'head' => $hName,
+                'amount' => round($hAmt, 2),
+            ];
         }
 
         // Sales Discounts Given to Customers up to $dateEnd
@@ -3411,6 +3502,7 @@ class ReportingController extends Controller
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->whereIn('sales.sale_status', ['posted', 'returned'])
             ->where('sales.created_at', '<=', $dateEnd)
+            ->when($branchId !== null, fn($q) => $q->where('sales.branch_id', $branchId))
             ->selectRaw('
                 COALESCE(SUM(sale_items.discount_amount), 0) as total_disc,
                 COALESCE(SUM(sale_items.reg_disc_amount), 0) as total_reg_disc,
@@ -3420,6 +3512,7 @@ class ReportingController extends Controller
         $saleDiscs = DB::table('sales')
             ->whereIn('sale_status', ['posted', 'returned'])
             ->where('sales.created_at', '<=', $dateEnd)
+            ->when($branchId !== null, fn($q) => $q->where('sales.branch_id', $branchId))
             ->selectRaw('
                 COALESCE(SUM(total_extradiscount), 0) as total_extra_disc,
                 COALESCE(SUM(total_reg_discount), 0) as total_reg_disc,
@@ -3429,6 +3522,30 @@ class ReportingController extends Controller
         $customerSalesDiscTotal = (float)($saleItemDiscs && $saleItemDiscs->total_disc > 0
             ? ($saleItemDiscs->total_disc + (float)($saleDiscs->total_extra_disc ?? 0))
             : ((float)($saleDiscs->total_reg_disc ?? 0) + (float)($saleDiscs->total_sp_disc ?? 0) + (float)($saleDiscs->total_extra_disc ?? 0)));
+
+        // Liabilities:
+        //   1) Accounts Payable (Vendors)
+        //   2) Customer Discount Liability (e.g., 5% customer pool minus discounts already passed on sales)
+        //   3) Return / Expiry / Custom Claims Liability (e.g., 5% return & custom heads)
+        $vendQuery = DB::table('vendors');
+        if ($branchId !== null) $vendQuery->where('branch_id', $branchId);
+        if ($request->province && $request->province !== 'all') $vendQuery->where('province', $request->province);
+        if ($request->city && $request->city !== 'all') $vendQuery->where('city', $request->city);
+        if ($request->area && $request->area !== 'all') $vendQuery->where('area', $request->area);
+        $vendors = $vendQuery->get();
+        $totalPayables = 0;
+        foreach ($vendors as $v) {
+            $bal = $balanceService->getVendorBalanceBeforeDate($v->id, $dateEnd);
+            if ($bal > 0) {
+                $totalPayables += $bal;
+            }
+        }
+
+        // Net Customer Discount Liability remaining after subtracting discounts given on sales
+        $customerDiscLiability = max(0, $customerDiscPool - $customerSalesDiscTotal);
+        $unallocatedPool = max(0, $totalPurchDisc - $ourDiscTotal - $customerDiscPool - $returnClaimsTotal);
+        $returnClaimsLiability = $returnClaimsTotal + $unallocatedPool;
+        $remainingDiscount = $customerDiscLiability + $returnClaimsLiability;
 
         // Company Discount Account Ledger Balance
         $compDiscAccount = \App\Models\Account::firstOrCreate(
@@ -3440,56 +3557,32 @@ class ReportingController extends Controller
                 'status' => 1
             ]
         );
-
         $compDiscAccountId = $compDiscAccount->id;
-
-        // Auto-sync company discount ledger entries
         \App\Http\Controllers\AccountsHeadController::syncCompanyDiscountLedger($compDiscAccount);
 
-        $je = DB::table('journal_entries')
-            ->where('account_id', $compDiscAccount->id)
-            ->where('entry_date', '<=', $dateEnd)
-            ->selectRaw('COALESCE(SUM(credit) - SUM(debit), 0) as net_balance')
-            ->first();
-        $compDiscLedgerBalance = (float)($compDiscAccount->opening_balance ?? 0) + (float)($je->net_balance ?? 0);
+        // Operating Expenses up to $dateEnd (to compute Net Profit on Trade Margin basis)
+        $expV1 = DB::table('expense_vouchers')
+            ->where('entry_date', '<=', $date)
+            ->when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->sum('total_amount');
+        $expV2 = DB::table('voucher_masters')
+            ->where('voucher_type', 'expense')
+            ->where('date', '<=', $date)
+            ->when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->sum('total_amount');
+        $totalExpenses = (float) $expV1 + (float) $expV2;
 
-        // List of purchases with discount details
-        $purchasesWithDiscounts = DB::table('purchases')
-            ->leftJoin('vendors', 'vendors.id', '=', 'purchases.vendor_id')
-            ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
-            ->where('purchases.purchase_date', '<=', $dateEnd)
-            ->where(function($q) {
-                $q->where('purchases.company_disc_amount', '>', 0)
-                  ->orWhere('purchases.our_disc_amount', '>', 0)
-                  ->orWhere('purchases.customer_disc_amount', '>', 0)
-                  ->orWhere('purchases.discount', '>', 0);
-            })
-            ->select(
-                'purchases.id',
-                'purchases.invoice_no',
-                'purchases.purchase_date',
-                'vendors.name as vendor_name',
-                'purchases.total_trade_value',
-                'purchases.discount',
-                'purchases.company_disc_amount',
-                'purchases.our_disc_amount',
-                'purchases.customer_disc_amount',
-                'purchases.total_gst',
-                'purchases.wht_amount',
-                'purchases.net_amount'
-            )
-            ->orderBy('purchases.purchase_date', 'desc')
-            ->limit(20)
-            ->get();
+        // Profit is NOT calculated from Purchase Price; it comes from Our Discount / Margin (Asset) minus Expenses
+        $grossMarginProfit = $ourDiscTotal;
+        $netTradeProfit = $ourDiscTotal - $totalExpenses;
 
-        // In Liabilities: Deduct Our Discount from Total Discount to show remaining customer claims/discount
-        $remainingDiscount = max(0, $totalPurchDisc - $ourDiscTotal);
-        if ($remainingDiscount <= 0 && $companyCustDiscTotal > 0) {
-            $remainingDiscount = $companyCustDiscTotal;
-        }
+        // Assets include Cash/Bank + Receivables + Inventory + Our Discount Asset (5% Our Share)
+        $currentAssetsTotal = $totalCashBank + $totalReceivables + $totalInventory + $ourDiscTotal;
+        $fixedAssetsTotal = 0;
+        $totalAssets = $currentAssetsTotal + $fixedAssetsTotal;
 
-        $effectiveCompDisc = $remainingDiscount;
-        $currentLiabilitiesTotal = $totalPayables + $effectiveCompDisc;
+        // Liabilities include Vendor Payables + Customer Discount Liability + Return/Custom Claims Liability
+        $currentLiabilitiesTotal = $totalPayables + $customerDiscLiability + $returnClaimsLiability;
 
         // 3. Owner's Equity (Equity = Assets - Liabilities)
         $equityTotal = $totalAssets - $currentLiabilitiesTotal;
@@ -3502,24 +3595,39 @@ class ReportingController extends Controller
                 'total_cash_bank' => round($totalCashBank, 2),
                 'receivables' => round($totalReceivables, 2),
                 'inventory' => round($totalInventory, 2),
+                'our_discount_asset' => round($ourDiscTotal, 2),
                 'current_total' => round($currentAssetsTotal, 2),
                 'fixed_total' => round($fixedAssetsTotal, 2),
                 'total' => round($totalAssets, 2)
             ],
             'liabilities' => [
                 'payables' => round($totalPayables, 2),
-                'company_discount' => round($effectiveCompDisc, 2),
+                'customer_discount_liability' => round($customerDiscLiability, 2),
+                'return_claims_liability' => round($returnClaimsLiability, 2),
+                'custom_heads_breakdown' => $customHeadsBreakdown,
+                'company_discount' => round($remainingDiscount, 2),
                 'company_discount_account_id' => $compDiscAccountId,
                 'current_total' => round($currentLiabilitiesTotal, 2),
                 'equity' => round($equityTotal, 2),
                 'total' => round($totalLiabilitiesAndEquity, 2)
             ],
+            'trade_profit' => [
+                'total_trade_value' => round($totalTradeValue, 2),
+                'overall_company_discount' => round($totalPurchDisc, 2),
+                'our_margin_asset' => round($ourDiscTotal, 2),
+                'total_expenses' => round($totalExpenses, 2),
+                'net_trade_profit' => round($netTradeProfit, 2),
+            ],
             'discounts_summary' => [
                 'our_discount' => round($ourDiscTotal, 2),
+                'customer_discount_pool' => round($customerDiscPool, 2),
+                'customer_discount_liability' => round($customerDiscLiability, 2),
+                'return_claims_liability' => round($returnClaimsLiability, 2),
+                'custom_heads_breakdown' => $customHeadsBreakdown,
                 'company_discount_customers' => round($remainingDiscount, 2),
                 'total_purchase_discount' => round($totalPurchDisc, 2),
                 'customer_sales_discount' => round($customerSalesDiscTotal, 2),
-                'company_claims_balance' => round($effectiveCompDisc, 2),
+                'company_claims_balance' => round($remainingDiscount, 2),
                 'company_discount_account_id' => $compDiscAccountId,
                 'purchases_with_discounts' => $purchasesWithDiscounts
             ]
