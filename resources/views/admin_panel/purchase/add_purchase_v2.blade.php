@@ -454,22 +454,22 @@
         .sales-table thead th.col-product {
             text-align: left !important;
             padding-left: 10px !important;
-            width: 210px !important;
-            min-width: 210px !important;
-            max-width: 210px !important;
+            width: 260px !important;
+            min-width: 260px !important;
+            max-width: 260px !important;
         }
         .sales-table tbody td:nth-child(2) {
-            width: 210px !important;
-            min-width: 210px !important;
-            max-width: 210px !important;
+            width: 260px !important;
+            min-width: 260px !important;
+            max-width: 260px !important;
             overflow: hidden !important;
         }
         .sales-table tbody td:nth-child(2) .select2-container {
             width: 100% !important;
-            max-width: 206px !important;
+            max-width: 256px !important;
         }
         .sales-table tbody td:nth-child(2) .select2-selection__rendered {
-            max-width: 185px !important;
+            max-width: 235px !important;
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             white-space: nowrap !important;
@@ -997,7 +997,7 @@
                         <thead>
                             <tr>
                                 <th style="width: 30px;" class="text-center">#</th>
-                                <th class="col-product text-left" style="width: 210px; min-width: 210px; max-width: 210px;">Item</th>
+                                <th class="col-product text-left" style="width: 260px; min-width: 260px; max-width: 260px;">Item</th>
                                 <th style="width: 65px;" class="text-center" title="Unit / Carton">Carton</th>
                                 <th style="width: 65px;" class="text-center">Qty</th>
                                 <th style="width: 95px;" class="text-center" title="Retail Value Exc. All Taxes">Retail<br>Value</th>
@@ -1010,7 +1010,7 @@
                                     <th style="width: 100px;" class="col-purchase-gst text-center" title="Sales Tax on Retail Value">Sales Tax on<br>Retail Value</th>
                                     <th style="width: 105px;" class="col-purchase-gst text-center" title="Sales Tax on Disct. Trade">Sales Tax on<br>Disct. Trade</th>
                                 @endif
-                                <th style="width: 125px; min-width: 120px;" class="text-center" title="Withholding Tax 0.1% per product">WHT<br>(0.1%)</th>
+                                <th style="width: 72px; min-width: 70px;" class="text-center" title="Withholding Tax 0.1% per product">WHT<br>(0.1%)</th>
                                 <th style="width: 105px;" class="text-center">Total</th>
                                 <th style="width: 28px;" class="text-center"><i class="fas fa-times text-danger"></i></th>
                             </tr>
@@ -2077,12 +2077,12 @@
                     <input type="hidden" name="sales_tax_on_trade[]" class="item-st-trade" value="0.00">
                     @endif
                     <td>
-                        <div class="wht-cell-wrap">
-                            <div class="wht-pct-group">
-                                <input type="number" step="0.01" min="0" max="100" name="item_wht_percent[]" class="form-control item-wht-percent fw-semibold" value="0.10" title="WHT Rate (%)">
-                                <span class="wht-pct-unit">%</span>
+                        <div class="wht-cell-wrap justify-content-center">
+                            <div class="wht-pct-group w-100 justify-content-center border-0">
+                                <input type="number" step="0.01" min="0" max="100" name="item_wht_percent[]" class="form-control item-wht-percent fw-semibold text-center" value="0.10" title="WHT Rate (%)">
+                                <span class="wht-pct-unit pe-1">%</span>
                             </div>
-                            <input type="number" step="0.01" class="form-control text-end input-readonly item-wht-amt fw-bold" name="item_wht_amount[]" value="0.00" readonly tabindex="-1" title="Withholding Tax Amount (Rs.)">
+                            <input type="hidden" class="item-wht-amt" name="item_wht_amount[]" value="0.00">
                         </div>
                     </td>
                     <td>
