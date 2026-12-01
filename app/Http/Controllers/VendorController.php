@@ -72,7 +72,24 @@ class VendorController extends Controller
             'total_cities' => Vendor::whereNotNull('city')->where('city', '<>', '')->distinct('city')->count('city'),
         ];
 
-        return view('admin_panel.vendors.index', compact('vendors', 'stats'));
+        $locProvinces = app(\App\Services\LocationService::class)->getProvinces();
+        $vendorProvinces = Vendor::whereNotNull('province')
+            ->where('province', '<>', '')
+            ->distinct()
+            ->pluck('province')
+            ->map(fn($p) => trim((string) $p))
+            ->filter()
+            ->values()
+            ->toArray();
+
+        $provinces = collect($locProvinces)
+            ->concat($vendorProvinces)
+            ->unique(fn($p) => strtolower($p))
+            ->sort()
+            ->values()
+            ->toArray();
+
+        return view('admin_panel.vendors.index', compact('vendors', 'stats', 'provinces'));
     }
 
     /**
@@ -237,8 +254,14 @@ class VendorController extends Controller
                     'status' => 'active',
                 ]);
             } else {
-                $maxId = (int) \App\Models\Customer::max('id') + 1;
-                $newCustId = 'CUST-' . str_pad($maxId, 4, '0', STR_PAD_LEFT);
+                $maxId = (int) \App\Models\Customer::withoutGlobalScopes()->max('id') + 1;
+                do {
+                    $newCustId = 'CUST-' . str_pad($maxId, 4, '0', STR_PAD_LEFT);
+                    $exists = \App\Models\Customer::withoutGlobalScopes()->where('customer_id', $newCustId)->exists();
+                    if ($exists) {
+                        $maxId++;
+                    }
+                } while ($exists);
                 $customer = \App\Models\Customer::create([
                     'customer_id' => $newCustId,
                     'customer_name' => $vendor->name,
@@ -294,6 +317,8 @@ class VendorController extends Controller
                 }
                 $vendor->update(['linked_customer_id' => null, 'party_type' => 'vendor']);
             }
+            \App\Models\Customer::where('linked_vendor_id', $vendor->id)
+                ->update(['party_type' => 'customer', 'linked_vendor_id' => null]);
         }
     }
 

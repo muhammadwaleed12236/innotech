@@ -431,8 +431,8 @@
             <div style="width: 145px; flex-shrink: 0;">
                 <select name="province" id="vend_filter_province" class="form-select form-select-sm" style="height: 38px; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem;">
                     <option value="">All Provinces</option>
-                    @foreach(app(\App\Services\LocationService::class)->getProvinces() as $p)
-                        <option value="{{ $p }}" {{ request('province') == $p ? 'selected' : '' }}>{{ $p }}</option>
+                    @foreach(($provinces ?? app(\App\Services\LocationService::class)->getProvinces()) as $p)
+                        <option value="{{ $p }}" {{ strcasecmp((string) request('province'), (string) $p) === 0 ? 'selected' : '' }}>{{ $p }}</option>
                     @endforeach
                 </select>
             </div>
@@ -499,6 +499,7 @@
                         <th class="text-start">Contact</th>
                         <th class="text-start">Tax Identifiers</th>
                         <th class="text-start">Opening Balance</th>
+                        <th class="text-start">Province</th>
                         <th class="text-start">Location</th>
                         <th class="text-start">Address</th>
                         <th class="text-end pe-3" style="width: 140px;">Actions</th>
@@ -567,8 +568,19 @@
                                 <span class="badge bg-light text-muted border px-1.5 py-0" style="font-size: 10px;">Initial</span>
                             </td>
                             <td>
-                                @if($v->city || $v->province)
-                                    <div><i class="fas fa-map-marker-alt text-primary me-1"></i><span class="fw-semibold text-dark">{{ $v->city ?: ($v->province ?: '—') }}</span></div>
+                                @if($v->province)
+                                    <span class="badge bg-light text-dark border px-2 py-1" style="font-size: 11px;">
+                                        <i class="fas fa-map text-primary me-1"></i>{{ $v->province }}
+                                    </span>
+                                @else
+                                    <span class="text-muted small">—</span>
+                                @endif
+                            </td>
+                            <td>
+                                @if($v->city || $v->area)
+                                    @if($v->city)
+                                        <div><i class="fas fa-map-marker-alt text-primary me-1"></i><span class="fw-semibold text-dark">{{ $v->city }}</span></div>
+                                    @endif
                                     @if($v->area)
                                         <small class="text-muted d-block">{{ $v->area }}</small>
                                     @endif
@@ -599,7 +611,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="text-center py-5">
+                            <td colspan="9" class="text-center py-5">
                                 <div class="text-muted">
                                     <i class="fas fa-truck fa-3x mb-3 text-secondary" style="opacity: 0.3;"></i>
                                     <div class="fw-bold fs-6">No Vendors Found</div>
@@ -641,8 +653,11 @@
                         @if ($v->cnic)
                             <div><i class="fas fa-id-card me-2 text-secondary"></i> <strong>CNIC:</strong> {{ $v->cnic }}</div>
                         @endif
+                        @if ($v->province)
+                            <div><i class="fas fa-map me-2 text-primary"></i> <strong>Province:</strong> {{ $v->province }}</div>
+                        @endif
                         @if ($v->city || $v->area)
-                            <div><i class="fas fa-map-marker-alt me-2 text-primary"></i> <strong>Location:</strong> {{ $v->city }}{{ $v->area ? ' ('.$v->area.')' : '' }}</div>
+                            <div><i class="fas fa-map-marker-alt me-2 text-primary"></i> <strong>Location:</strong> {{ $v->city ?: '—' }}{{ $v->area ? ' ('.$v->area.')' : '' }}</div>
                         @endif
                         <div><i class="fas fa-wallet me-2 text-success"></i> <strong>Opening Balance:</strong> <span class="text-success fw-bold">Rs. {{ number_format((float) $v->opening_balance, 2) }}</span></div>
                         @if ($v->address)
@@ -680,7 +695,7 @@
 <div class="modal fade" id="vendorModal" tabindex="-1" aria-hidden="true" data-backdrop="static">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
-            <form action="{{ route('vendors.store.ajax') }}" method="POST" id="vendorForm" novalidate>
+            <form action="{{ route('vendors.store.ajax', [], false) }}" method="POST" id="vendorForm" novalidate>
                 @csrf
                 <input type="hidden" id="vendor_id" name="id">
 
@@ -767,12 +782,17 @@
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label for="vprovince" class="form-label fw-bold text-dark small mb-1">Province</label>
-                            <select class="form-select form-control px-3 py-2" name="province" id="vprovince" style="border-radius: 10px; border: 1.5px solid #cbd5e1; height: 42px;">
-                                <option value="">-- Select Province --</option>
-                                @foreach(app(\App\Services\LocationService::class)->getProvinces() as $p)
-                                    <option value="{{ $p }}">{{ $p }}</option>
-                                @endforeach
-                            </select>
+                            <div class="input-group">
+                                <select class="form-select form-control px-3 py-2" name="province" id="vprovince" style="border-radius: 8px 0 0 8px; border: 1.5px solid #cbd5e1; height: 42px;">
+                                    <option value="">-- Select Province --</option>
+                                    @foreach(($provinces ?? app(\App\Services\LocationService::class)->getProvinces()) as $p)
+                                        <option value="{{ $p }}">{{ $p }}</option>
+                                    @endforeach
+                                </select>
+                                <button type="button" class="btn btn-outline-primary btn-quick-add-province px-2.5" title="Add New Province" style="border-radius: 0 8px 8px 0; border: 1.5px solid #cbd5e1; border-left: none; height: 42px;">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                            </div>
                             <div class="invalid-feedback text-danger small mt-1" id="err_province"></div>
                         </div>
                         <div class="col-md-4">
@@ -902,45 +922,83 @@
             setTimeout(function() { $('#vname').focus(); }, 300);
         });
 
+        function setSelectSafely($sel, value) {
+            const val = (value !== null && value !== undefined) ? String(value).trim() : '';
+            if (!val) {
+                $sel.val('');
+                return '';
+            }
+            let matched = null;
+            const lower = val.toLowerCase();
+            $sel.find('option').each(function() {
+                if (($(this).val() || '').trim().toLowerCase() === lower) {
+                    matched = $(this).val();
+                    return false;
+                }
+            });
+            if (matched === null) {
+                $sel.append(new Option(val, val, false, false));
+                matched = val;
+            }
+            $sel.val(matched);
+            return matched;
+        }
+
         // Open Modal for Edit
         $(document).on('click', '.edit-btn', function(e) {
             e.preventDefault();
-            const id = $(this).data('id');
-            const editUrl = "{{ url('vendor/edit') }}/" + id;
+            const id = $(this).attr('data-id') || $(this).data('id');
+            if (!id) {
+                Swal.fire('Error', 'Vendor ID is missing.', 'error');
+                return;
+            }
+            const editUrl = "/vendor/edit/" + id;
 
             clearModalErrors();
 
-            $.get(editUrl, function(res) {
-                if (res.success && res.vendor) {
-                    const v = res.vendor;
-                    $('#vendor_id').val(v.id);
-                    $('#vname').val(v.name || '');
-                    $('#vparty_type').val(v.party_type || 'vendor');
-                    $('#vphone').val(v.phone || '');
-                    $('#vemail').val(v.email || '');
-                    $('#vcnic').val(v.cnic || '');
-                    $('#vntn').val(v.ntn_number || '');
-                    $('#vstrn').val(v.strn_number || '');
-                    $('#opening_balance').val(v.opening_balance !== null ? v.opening_balance : '0.00');
-                    $('#vaddress').val(v.address || '');
+            $.ajax({
+                url: editUrl,
+                type: 'GET',
+                headers: { 'Accept': 'application/json' },
+                success: function(res) {
+                    if (res && res.success && res.vendor) {
+                        const v = res.vendor;
+                        $('#vendor_id').val(v.id);
+                        $('#vname').val(v.name || '');
+                        const pType = ((v.party_type || '').toLowerCase() === 'both' || v.linked_customer_id) ? 'both' : 'vendor';
+                        $('#vparty_type').val(pType);
+                        $('#vphone').val(v.phone || '');
+                        $('#vemail').val(v.email || '');
+                        $('#vcnic').val(v.cnic || '');
+                        $('#vntn').val(v.ntn_number || '');
+                        $('#vstrn').val(v.strn_number || '');
 
-                    // Cascade locations
-                    $('#vprovince').val(v.province || '').trigger('change');
-                    setTimeout(function() {
-                        $('#vcity').val(v.city || '').trigger('change');
-                        setTimeout(function() {
-                            $('#varea').val(v.area || '').trigger('change');
-                        }, 120);
-                    }, 120);
+                        const rawOb = (v.opening_balance !== null && v.opening_balance !== undefined && v.opening_balance !== '')
+                            ? parseFloat(String(v.opening_balance).replace(/,/g, ''))
+                            : 0;
+                        $('#opening_balance').val(isNaN(rawOb) ? '0.00' : rawOb);
+                        $('#vaddress').val(v.address || '');
 
-                    $('#modalTitle').html('<i class="fas fa-edit text-primary me-2"></i>Edit Vendor');
-                    $('#vendorModal').modal('show');
-                    setTimeout(function() { $('#vname').focus(); }, 300);
-                } else {
-                    Swal.fire('Error', 'Unable to load vendor details.', 'error');
+                        // Populate cascading locations safely without wiping saved province/city/area
+                        setSelectSafely($('#vprovince'), v.province);
+                        $('#vprovince').trigger('change.locationCascade');
+                        setSelectSafely($('#vcity'), v.city);
+                        $('#vcity').trigger('change.locationCascade');
+                        setSelectSafely($('#varea'), v.area);
+
+                        $('#modalTitle').html('<i class="fas fa-edit text-primary me-2"></i>Edit Vendor');
+                        $('#vendorModal').modal('show');
+                        setTimeout(function() { $('#vname').focus(); }, 300);
+                    } else {
+                        Swal.fire('Error', (res && res.message) ? res.message : 'Unable to load vendor details.', 'error');
+                    }
+                },
+                error: function(xhr) {
+                    const errMsg = (xhr.responseJSON && xhr.responseJSON.message)
+                        ? xhr.responseJSON.message
+                        : 'Unable to communicate with server.';
+                    Swal.fire('Error', errMsg, 'error');
                 }
-            }).fail(function() {
-                Swal.fire('Error', 'Unable to communicate with server.', 'error');
             });
         });
 

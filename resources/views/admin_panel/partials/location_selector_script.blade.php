@@ -155,12 +155,17 @@
             try {
                 var el = document.getElementById(modalId);
                 var modal = bootstrap.Modal.getInstance(el);
-                if (modal) { modal.hide(); return; }
+                if (modal) { modal.hide(); }
             } catch(e) {}
         }
         if ($.fn.modal) {
             $('#' + modalId).modal('hide');
         }
+        setTimeout(function() {
+            if ($('.modal.show').length > 0) {
+                $('body').addClass('modal-open');
+            }
+        }, 200);
     }
 
     function showQuickNotice(msg, icon) {
@@ -189,6 +194,21 @@
         const areaEl = $(config.area);
         const custEl = config.customer ? $(config.customer) : null;
         const vendEl = config.vendor ? $(config.vendor) : null;
+
+        // Mark bound & remove previous namespaced listeners to prevent double-binding
+        provEl.off('.locationCascade').data('cascade-bound', true);
+        cityEl.off('.locationCascade').data('cascade-bound', true);
+        areaEl.off('.locationCascade').data('cascade-bound', true);
+
+        function findHierarchyProvinceKey(provName) {
+            if (!provName || provName === 'all') return null;
+            if (window.locationHierarchy[provName]) return provName;
+            const lower = provName.toLowerCase();
+            for (let p in window.locationHierarchy) {
+                if (p.toLowerCase() === lower) return p;
+            }
+            return null;
+        }
 
         // 1. Initial City Dropdown population if select element
         if (cityEl.is('select') && cityEl.find('option').length <= 1) {
@@ -324,7 +344,7 @@
         }
 
         // When Province changes
-        provEl.on('change', function() {
+        provEl.on('change.locationCascade', function() {
             const selectedProv = ($(this).val() || '').trim();
             const currCity = cityEl.val();
 
@@ -333,9 +353,10 @@
                 cityEl.append(new Option(cityEl.hasClass('form-select-sm') ? 'All Cities' : '-- Select City --', ''));
 
                 let cities = [];
-                if (selectedProv && selectedProv !== 'all' && window.locationHierarchy[selectedProv]) {
-                    cities = Object.keys(window.locationHierarchy[selectedProv]);
-                } else {
+                const matchedProvKey = findHierarchyProvinceKey(selectedProv);
+                if (matchedProvKey && window.locationHierarchy[matchedProvKey]) {
+                    cities = Object.keys(window.locationHierarchy[matchedProvKey]);
+                } else if (!selectedProv || selectedProv === 'all') {
                     for (let p in window.locationHierarchy) {
                         for (let c in window.locationHierarchy[p]) {
                             if (!cities.includes(c)) cities.push(c);
@@ -346,7 +367,7 @@
                     cityEl.append(new Option(c, c));
                 });
 
-                if (currCity && cityEl.find(`option[value="${currCity}"]`).length) {
+                if (currCity && cityEl.find('option').filter(function() { return $(this).val() === currCity; }).length) {
                     cityEl.val(currCity);
                 } else {
                     cityEl.val('');
@@ -358,7 +379,7 @@
         });
 
         // When City changes
-        cityEl.on('change', function() {
+        cityEl.on('change.locationCascade', function() {
             const selectedCity = ($(this).val() || '').trim();
             const currArea = areaEl.val();
 
@@ -394,7 +415,7 @@
                     areaEl.append(new Option(a, a));
                 });
 
-                if (currArea && areaEl.find(`option[value="${currArea}"]`).length) {
+                if (currArea && areaEl.find('option').filter(function() { return $(this).val() === currArea; }).length) {
                     areaEl.val(currArea);
                 } else {
                     areaEl.val('');
@@ -406,19 +427,61 @@
         });
 
         // When Area changes
-        areaEl.on('change', function() {
+        areaEl.on('change.locationCascade', function() {
             filterParties();
         });
     }
 
     $(document).ready(function() {
-        // Auto-initialize standard fields if present
-        if ($('#field_province, select[name="province"]').length) {
+        // Auto-initialize standard fields safely per form (only if not already bound)
+        if ($('#field_province').length && !$('#field_province').data('cascade-bound')) {
             setupLocationCascade({
-                province: '#field_province, select[name="province"]',
-                city: '#field_city, select[name="city"]',
-                area: '#field_area, select[name="area"]'
+                province: '#field_province',
+                city: '#field_city',
+                area: '#field_area'
             });
+        } else {
+            $('select[name="province"]').each(function() {
+                const $p = $(this);
+                if ($p.data('cascade-bound')) return;
+                const $scope = $p.closest('form');
+                if ($scope.length) {
+                    const $c = $scope.find('select[name="city"]');
+                    const $a = $scope.find('select[name="area"]');
+                    if ($c.length || $a.length) {
+                        setupLocationCascade({
+                            province: $p,
+                            city: $c,
+                            area: $a
+                        });
+                    }
+                }
+            });
+        }
+
+        let _quickLocSourceScope = null;
+
+        function ensureAndSelectOption(sel, value, shouldSelect) {
+            if (!sel || !sel.length || !value) return;
+            let matchedVal = null;
+            sel.find('option').each(function() {
+                if (($(this).val() || '').toLowerCase() === value.toLowerCase()) {
+                    matchedVal = $(this).val();
+                    return false;
+                }
+            });
+            if (!matchedVal) {
+                sel.append(new Option(value, value, false, false));
+                matchedVal = value;
+            }
+            if (shouldSelect) {
+                sel.val(matchedVal);
+                if (sel.hasClass('select2-hidden-accessible')) {
+                    sel.trigger('change.select2');
+                } else {
+                    sel.trigger('change');
+                }
+            }
         }
 
         // ==========================================
@@ -426,6 +489,7 @@
         // ==========================================
         $(document).on('click', '.btn-quick-add-province, #btnQuickAddProvince', function(e) {
             e.preventDefault();
+            _quickLocSourceScope = $(this).closest('.modal, form');
             $('#quick_province_name').val('');
             showQuickModal('quickAddProvinceModal');
             setTimeout(function() { $('#quick_province_name').focus(); }, 300);
@@ -462,25 +526,16 @@
                         window.locationHierarchy[newName] = {};
                     }
 
-                    // Append & select in all Province dropdowns
+                    // Append to all Province dropdowns, select in originating form & quick modals
+                    const targetSel = _quickLocSourceScope && _quickLocSourceScope.length
+                        ? _quickLocSourceScope.find('select[name="province"], #field_province, #vprovince').first()
+                        : null;
+
                     $('select[name="province"], #field_province, #vprovince, #cust_search_province, #vend_filter_province, #province_desk, #quick_city_province, #quick_area_province').each(function() {
                         const sel = $(this);
-                        let exists = false;
-                        sel.find('option').each(function() {
-                            if (($(this).val() || '').toLowerCase() === newName.toLowerCase()) {
-                                exists = true;
-                                sel.val($(this).val());
-                            }
-                        });
-                        if (!exists) {
-                            sel.append(new Option(newName, newName, true, true));
-                            sel.val(newName);
-                        }
-                        if (sel.hasClass('select2-hidden-accessible')) {
-                            sel.trigger('change.select2');
-                        } else {
-                            sel.trigger('change');
-                        }
+                        const isTarget = targetSel && targetSel.length && sel[0] === targetSel[0];
+                        const isDefaultSingle = !targetSel && (sel.is('#field_province') || sel.is('#vprovince'));
+                        ensureAndSelectOption(sel, newName, isTarget || isDefaultSingle);
                     });
 
                     // Update datalist
@@ -503,12 +558,19 @@
         // ==========================================
         $(document).on('click', '.btn-quick-add-city, #btnQuickAddCity', function(e) {
             e.preventDefault();
+            _quickLocSourceScope = $(this).closest('.modal, form');
             $('#quick_city_name').val('');
             
-            // Pre-fill Province dropdown from active province in form
-            const activeProv = $('select[name="province"], #field_province, #vprovince, #cust_search_province, #vend_filter_province, #province_desk').val() || '';
+            // Pre-fill Province dropdown from active province in the same modal/form first
+            let activeProv = '';
+            if (_quickLocSourceScope && _quickLocSourceScope.length) {
+                activeProv = _quickLocSourceScope.find('select[name="province"], #field_province, #vprovince').val() || '';
+            }
+            if (!activeProv) {
+                activeProv = $('#field_province, #vprovince, #province_desk').filter(function() { return $(this).val(); }).first().val() || '';
+            }
             if (activeProv && activeProv !== 'all') {
-                $('#quick_city_province').val(activeProv);
+                ensureAndSelectOption($('#quick_city_province'), activeProv, true);
             } else {
                 $('#quick_city_province').val('');
             }
@@ -556,23 +618,23 @@
                         if (!window.locationHierarchy[p][newName]) window.locationHierarchy[p][newName] = [];
                     }
 
-                    // Append & select in all City dropdowns
+                    const targetScope = (_quickLocSourceScope && _quickLocSourceScope.length) ? _quickLocSourceScope : $(document);
+
+                    // Ensure Province is selected in the target form before selecting City
+                    if (newProv) {
+                        const targetProv = targetScope.find('select[name="province"], #field_province, #vprovince').first();
+                        if (targetProv.length && (!targetProv.val() || targetProv.val() === 'all')) {
+                            ensureAndSelectOption(targetProv, newProv, true);
+                        }
+                    }
+
+                    // Append & select in target City dropdown; only append option to others
+                    const targetCity = targetScope.find('select[name="city"], #field_city, #vcity, .cityInput, .citySelect').first();
                     $('select[name="city"], #field_city, #vcity, .cityInput, .citySelect').each(function() {
                         const sel = $(this);
-                        if (!sel.find(`option[value="${newName}"]`).length) {
-                            sel.append(new Option(newName, newName, true, true));
-                        }
-                        sel.val(newName).trigger('change');
+                        const isTarget = targetCity.length && sel[0] === targetCity[0];
+                        ensureAndSelectOption(sel, newName, isTarget);
                     });
-
-                    // Set Province dropdown if empty
-                    if (newProv) {
-                        $('select[name="province"], #field_province, #vprovince').each(function() {
-                            if (!$(this).val() || $(this).val() === 'all') {
-                                $(this).val(newProv);
-                            }
-                        });
-                    }
 
                     showQuickNotice('City "' + newName + '" added successfully!');
                 },
@@ -589,20 +651,31 @@
         // ==========================================
         $(document).on('click', '.btn-quick-add-area, #btnQuickAddArea', function(e) {
             e.preventDefault();
+            _quickLocSourceScope = $(this).closest('.modal, form');
             $('#quick_area_name').val('');
             
-            // Pre-fill City & Province from active values in form
-            const activeCity = $('select[name="city"], #field_city, #vcity, #cust_search_city, #vend_filter_city, #city_desk').val() || '';
-            const activeProv = $('select[name="province"], #field_province, #vprovince, #cust_search_province, #vend_filter_province, #province_desk').val() || '';
+            // Pre-fill City & Province from the originating modal/form first
+            let activeCity = '';
+            let activeProv = '';
+            if (_quickLocSourceScope && _quickLocSourceScope.length) {
+                activeCity = _quickLocSourceScope.find('select[name="city"], #field_city, #vcity').val() || '';
+                activeProv = _quickLocSourceScope.find('select[name="province"], #field_province, #vprovince').val() || '';
+            }
+            if (!activeProv) {
+                activeProv = $('#field_province, #vprovince, #province_desk').filter(function() { return $(this).val(); }).first().val() || '';
+            }
+            if (!activeCity) {
+                activeCity = $('#field_city, #vcity, #city_desk').filter(function() { return $(this).val(); }).first().val() || '';
+            }
 
             if (activeProv && activeProv !== 'all') {
-                $('#quick_area_province').val(activeProv).trigger('change');
+                ensureAndSelectOption($('#quick_area_province'), activeProv, true);
             } else {
-                $('#quick_area_province').val('');
+                $('#quick_area_province').val('').trigger('change');
             }
 
             if (activeCity && activeCity !== 'all') {
-                $('#quick_area_city').val(activeCity);
+                ensureAndSelectOption($('#quick_area_city'), activeCity, true);
             }
 
             showQuickModal('quickAddAreaModal');
@@ -677,13 +750,14 @@
                         }
                     }
 
-                    // Append & select in all Area dropdowns
+                    const targetScope = (_quickLocSourceScope && _quickLocSourceScope.length) ? _quickLocSourceScope : $(document);
+                    const targetArea = targetScope.find('select[name="area"], #field_area, #varea, .areaInput, .areaSelect').first();
+
+                    // Append & select in target Area dropdown; only append option to others
                     $('select[name="area"], #field_area, #varea, .areaInput, .areaSelect').each(function() {
                         const sel = $(this);
-                        if (!sel.find(`option[value="${newName}"]`).length) {
-                            sel.append(new Option(newName, newName, true, true));
-                        }
-                        sel.val(newName).trigger('change');
+                        const isTarget = targetArea.length && sel[0] === targetArea[0];
+                        ensureAndSelectOption(sel, newName, isTarget);
                     });
 
                     showQuickNotice('Area "' + newName + '" added successfully!');
