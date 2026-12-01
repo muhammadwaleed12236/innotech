@@ -346,6 +346,103 @@
                                     </div>
                                 </div>
 
+                                <div class="col-12 mt-2">
+                                    <div class="card border rounded-3 p-3 shadow-none" style="background-color: #f8fafd; border-color: #dbeafe !important;">
+                                        <div class="row align-items-start g-3">
+                                            <div class="col-md-5">
+                                                <div class="d-flex align-items-center justify-content-between mb-1">
+                                                    <label class="form-label-pro fw-bold mb-0 text-primary">
+                                                        <i class="fas fa-barcode me-1"></i>Product Tracking Nature
+                                                    </label>
+                                                    <span class="badge bg-primary text-white" style="font-size:0.68rem;">Permanent Nature</span>
+                                                </div>
+                                                <select class="form-select form-control-pro fw-bold" name="tracking_type" id="product_tracking_type" style="border-radius: 8px; height: 40px;">
+                                                    <option value="simple" {{ ($product->tracking_type ?? 'simple') === 'simple' ? 'selected' : '' }}>📦 Simple / Standard (Quantity only)</option>
+                                                    <option value="batch" {{ ($product->tracking_type ?? 'simple') === 'batch' ? 'selected' : '' }}>🏷️ Batch-wise (Batch No, Mfg &amp; Expiry Dates)</option>
+                                                    <option value="serial" {{ ($product->tracking_type ?? 'simple') === 'serial' ? 'selected' : '' }}>🔢 Serial / IMEI-wise (Unique IMEI per piece)</option>
+                                                </select>
+                                                <small class="text-muted d-block mt-1" style="font-size: 11px;">Ek baar purchase ya opening stock add hone par product isi method se track hoga.</small>
+                                            </div>
+
+                                            {{-- Simple Info Box --}}
+                                            <div class="col-md-7" id="simpleTrackingInfo" style="{{ ($product->tracking_type ?? 'simple') === 'simple' ? '' : 'display:none;' }}">
+                                                <div class="border rounded-3 p-3 bg-white d-flex align-items-center gap-3 h-100" style="border-color: #e2e8f0 !important;">
+                                                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                                                        <i class="fas fa-box"></i>
+                                                    </div>
+                                                    <div>
+                                                        <div class="fw-bold text-dark small">Standard Quantity Tracking</div>
+                                                        <div class="text-muted" style="font-size: 11.5px;">Stock is tracked by total pieces/cartons without batch or serial numbers. Switch to <b>Batch-wise</b> to manage Batch No, MFG &amp; Expiry dates.</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {{-- Batch-wise Setup & Existing Batches --}}
+                                            <div class="col-md-7" id="batchTrackingFields" style="{{ ($product->tracking_type ?? 'simple') === 'batch' ? '' : 'display:none;' }}">
+                                                <div class="border rounded-3 p-2 px-3 bg-white" style="border-color: #bae6fd !important;">
+                                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                                        <div class="fw-bold small text-primary"><i class="fas fa-layer-group me-1"></i>Batch-wise Setup (Batch No, MFG &amp; Expiry Dates)</div>
+                                                        <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 fw-bold" id="btnAddBatchRow" style="font-size: 11px;">
+                                                            <i class="fas fa-plus me-1"></i> Add Batch
+                                                        </button>
+                                                    </div>
+                                                    <div class="table-responsive">
+                                                        <table class="table table-sm table-bordered align-middle mb-0" style="font-size: 12px;">
+                                                            <thead class="table-light">
+                                                                <tr>
+                                                                    <th>Batch Number</th>
+                                                                    <th>MFG Date</th>
+                                                                    <th>Expiry Date</th>
+                                                                    <th style="width: 85px;">Qty</th>
+                                                                    <th style="width: 36px;"></th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody id="batchRowsBody">
+                                                                @forelse($batches ?? [] as $b)
+                                                                    <tr>
+                                                                        <td>
+                                                                            <input type="hidden" name="batch_id[]" value="{{ $b->id }}">
+                                                                            <input type="text" class="form-control form-control-sm font-monospace" name="batch_no[]" value="{{ $b->batch_no }}" placeholder="e.g. B-2026-001">
+                                                                        </td>
+                                                                        <td><input type="date" class="form-control form-control-sm" name="batch_mfg_date[]" value="{{ $b->mfg_date ? \Carbon\Carbon::parse($b->mfg_date)->format('Y-m-d') : '' }}"></td>
+                                                                        <td><input type="date" class="form-control form-control-sm" name="batch_expiry_date[]" value="{{ $b->expiry_date ? \Carbon\Carbon::parse($b->expiry_date)->format('Y-m-d') : '' }}"></td>
+                                                                        <td><input type="number" step="any" class="form-control form-control-sm text-end" name="batch_qty[]" value="{{ (float)$b->qty }}"></td>
+                                                                        <td class="text-center"><span class="text-muted" title="Existing Batch"><i class="fas fa-lock" style="font-size: 11px;"></i></span></td>
+                                                                    </tr>
+                                                                @empty
+                                                                    <tr>
+                                                                        <td>
+                                                                            <input type="hidden" name="batch_id[]" value="">
+                                                                            <input type="text" class="form-control form-control-sm font-monospace" name="batch_no[]" placeholder="e.g. B-2026-001">
+                                                                        </td>
+                                                                        <td><input type="date" class="form-control form-control-sm" name="batch_mfg_date[]"></td>
+                                                                        <td><input type="date" class="form-control form-control-sm" name="batch_expiry_date[]"></td>
+                                                                        <td><input type="number" step="any" class="form-control form-control-sm text-end" name="batch_qty[]" value="0"></td>
+                                                                        <td class="text-center"><button type="button" class="btn btn-xs btn-outline-danger btn-remove-batch p-0 px-1">&times;</button></td>
+                                                                    </tr>
+                                                                @endforelse
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {{-- Serial-wise Info --}}
+                                            <div class="col-md-7" id="serialTrackingFields" style="{{ ($product->tracking_type ?? 'simple') === 'serial' ? '' : 'display:none;' }}">
+                                                <div class="border rounded-3 p-3 bg-white d-flex align-items-center gap-3 h-100" style="border-color: #bbf7d0 !important;">
+                                                    <div class="rounded-circle bg-success bg-opacity-10 text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+                                                        <i class="fas fa-barcode"></i>
+                                                    </div>
+                                                    <div>
+                                                        <div class="fw-bold text-success small">Serial / IMEI-wise Tracking Active</div>
+                                                        <div class="text-muted" style="font-size: 11.5px;">Each piece is tracked by unique Serial / IMEI number during Purchase &amp; Sale.</div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="col-12 mt-3 pt-3 border-top">
                                     <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                                         <h6 class="form-label-pro text-primary mb-0"><i class="fas fa-cubes me-1"></i>Product Variants & Units</h6>
@@ -1801,6 +1898,39 @@
                         }
                     });
                 }
+            }
+        });
+
+        // Tracking Nature Toggle & Dynamic Batch Rows
+        function syncTrackingNatureUI() {
+            const val = $('#product_tracking_type').val();
+            $('#simpleTrackingInfo').toggle(val === 'simple');
+            $('#batchTrackingFields').toggle(val === 'batch');
+            $('#serialTrackingFields').toggle(val === 'serial');
+        }
+        $('#product_tracking_type').on('change', syncTrackingNatureUI);
+
+        $('#btnAddBatchRow').on('click', function() {
+            const rowHtml = `
+                <tr>
+                    <td>
+                        <input type="hidden" name="batch_id[]" value="">
+                        <input type="text" class="form-control form-control-sm font-monospace" name="batch_no[]" placeholder="e.g. B-2026-001">
+                    </td>
+                    <td><input type="date" class="form-control form-control-sm" name="batch_mfg_date[]"></td>
+                    <td><input type="date" class="form-control form-control-sm" name="batch_expiry_date[]"></td>
+                    <td><input type="number" step="any" class="form-control form-control-sm text-end" name="batch_qty[]" value="0"></td>
+                    <td class="text-center"><button type="button" class="btn btn-xs btn-outline-danger btn-remove-batch p-0 px-1">&times;</button></td>
+                </tr>`;
+            $('#batchRowsBody').append(rowHtml);
+        });
+
+        $(document).on('click', '.btn-remove-batch', function() {
+            if ($('#batchRowsBody tr').length > 1) {
+                $(this).closest('tr').remove();
+            } else {
+                $(this).closest('tr').find('input[type="text"], input[type="date"]').val('');
+                $(this).closest('tr').find('input[type="number"]').val('0');
             }
         });
 

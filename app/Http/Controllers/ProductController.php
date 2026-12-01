@@ -1539,12 +1539,19 @@ class ProductController extends Controller
                 $final_color = Product::where('id', $id)->value('color');
             }
 
+            $existingProd = Product::find($id);
+            $newTrackingType = $request->input('tracking_type', $existingProd->tracking_type ?? 'simple');
+            if (! in_array($newTrackingType, ['simple', 'batch', 'serial'], true)) {
+                $newTrackingType = 'simple';
+            }
+
             Product::where('id', $id)->update([
                 'creater_id' => $userId,
                 'category_id' => $request->category_id,
                 'sub_category_id' => $request->sub_category_id,
-                'item_code' => $request->item_code ?? Product::where('id', $id)->value('item_code'),
+                'item_code' => $request->item_code ?? ($existingProd->item_code ?? null),
                 'item_name' => $request->product_name,
+                'tracking_type' => $newTrackingType,
                 'barcode_path' => $request->hs_code ?? $request->barcode_path ?? rand(100000000000, 999999999999),
                 'unit_id' => $request->unit,
                 'brand_id' => $request->brand_id,
@@ -1599,6 +1606,51 @@ class ProductController extends Controller
                 'meta_description' => $request->meta_description,
                 'updated_at' => now(),
             ]);
+
+            // Sync Batch / Expiry records when tracking_type is 'batch'
+            if ($newTrackingType === 'batch' && $request->has('batch_no')) {
+                $targetWh = \App\Models\Warehouse::orderBy('id')->first();
+                $whId = $targetWh ? $targetWh->id : 1;
+
+                $batchIds = $request->input('batch_id', []);
+                $batchNos = $request->input('batch_no', []);
+                $batchMfgs = $request->input('batch_mfg_date', []);
+                $batchExps = $request->input('batch_expiry_date', []);
+                $batchQtys = $request->input('batch_qty', []);
+
+                foreach ($batchNos as $idx => $bNo) {
+                    $bNo = trim((string) $bNo);
+                    if ($bNo === '') {
+                        continue;
+                    }
+                    $bId = !empty($batchIds[$idx]) ? (int) $batchIds[$idx] : null;
+                    $bMfg = !empty($batchMfgs[$idx]) ? $batchMfgs[$idx] : null;
+                    $bExp = !empty($batchExps[$idx]) ? $batchExps[$idx] : null;
+                    $bQty = isset($batchQtys[$idx]) && $batchQtys[$idx] !== '' ? (float) $batchQtys[$idx] : 0;
+
+                    if ($bId) {
+                        \App\Models\ProductBatch::where('id', $bId)
+                            ->where('product_id', $id)
+                            ->update([
+                                'batch_no' => $bNo,
+                                'mfg_date' => $bMfg,
+                                'expiry_date' => $bExp,
+                                'qty' => $bQty,
+                            ]);
+                    } else {
+                        \App\Models\ProductBatch::create([
+                            'product_id' => $id,
+                            'warehouse_id' => $whId,
+                            'batch_no' => $bNo,
+                            'mfg_date' => $bMfg,
+                            'expiry_date' => $bExp,
+                            'qty' => $bQty,
+                            'cost_price' => $purchasePricePerPiece,
+                            'remarks' => 'Added via Product Edit',
+                        ]);
+                    }
+                }
+            }
 
             // BOM re-save logic removed as table does not exist
             // DB::table('product_boms')->where('product_id', $id)->delete();
@@ -1909,7 +1961,9 @@ class ProductController extends Controller
 
         // Variants prices are stored and edited as per-piece (1 PCS) prices. Carton prices are computed live on page.
 
-        return view('admin_panel.product.edit', compact('product', 'categories', 'subcategories', 'brands', 'variants', 'taxTypes'));
+        $batches = \App\Models\ProductBatch::where('product_id', $product->id)->orderBy('id')->get();
+
+        return view('admin_panel.product.edit', compact('product', 'categories', 'subcategories', 'brands', 'variants', 'taxTypes', 'batches'));
     }
 
     // ===== Barcode view =====
