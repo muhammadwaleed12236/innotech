@@ -1279,6 +1279,59 @@ class ReportingController extends Controller
     }
 
     /**
+     * Batch-fetch History details (Warehouses, Batches, Movement Timeline) for Item Stock CSV Export
+     */
+    public function exportItemStockWithHistory(Request $request)
+    {
+        $productIds = array_values(array_filter(array_map('intval', (array) $request->input('product_ids', []))));
+        if (empty($productIds)) {
+            return response()->json([
+                'ok' => true,
+                'warehouses' => [],
+                'batches' => [],
+                'movements' => [],
+            ]);
+        }
+
+        // 1. Warehouse Distribution
+        $whRows = DB::table('warehouse_stocks as ws')
+            ->leftJoin('warehouses as w', 'w.id', '=', 'ws.warehouse_id')
+            ->whereIn('ws.product_id', $productIds)
+            ->where('ws.total_pieces', '!=', 0)
+            ->select('ws.product_id', DB::raw("COALESCE(w.warehouse_name, 'Main Stock') as warehouse_name"), 'ws.total_pieces')
+            ->get()
+            ->groupBy('product_id');
+
+        // 2. Batches & Expiry
+        $batchRows = collect();
+        if (\Illuminate\Support\Facades\Schema::hasTable('product_batches')) {
+            $batchRows = DB::table('product_batches as b')
+                ->leftJoin('warehouses as w', 'w.id', '=', 'b.warehouse_id')
+                ->whereIn('b.product_id', $productIds)
+                ->select('b.product_id', 'b.batch_no', 'b.mfg_date', 'b.expiry_date', 'b.qty', DB::raw("COALESCE(w.warehouse_name, 'Main Stock') as warehouse_name"))
+                ->orderBy('b.expiry_date', 'asc')
+                ->get()
+                ->groupBy('product_id');
+        }
+
+        // 3. Movement Timeline
+        $movRows = DB::table('stock_movements')
+            ->whereIn('product_id', $productIds)
+            ->select('product_id', 'type', 'qty', 'ref_type', 'ref_id', 'note', 'created_at')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('product_id');
+
+        return response()->json([
+            'ok' => true,
+            'warehouses' => $whRows,
+            'batches' => $batchRows,
+            'movements' => $movRows,
+        ]);
+    }
+
+    /**
      * AJAX endpoint to fetch full stock history, batches, serials, warehouse breakdown & movements timeline for a product
      */
     public function fetchProductHistory(Request $request, $productId)
@@ -2435,6 +2488,7 @@ class ReportingController extends Controller
         $effectiveBranchId = (!$isSuperAdmin && $user && method_exists($user, 'getEffectiveBranchId')) ? $user->getEffectiveBranchId() : null;
 
         $query = DB::table('purchases')
+            ->whereNull('purchases.deleted_at')
             ->join('purchase_items', 'purchases.id', '=', 'purchase_items.purchase_id')
             ->leftJoin('products', 'purchase_items.product_id', '=', 'products.id')
             ->leftJoin('vendors', 'purchases.vendor_id', '=', 'vendors.id')
@@ -4192,6 +4246,7 @@ class ReportingController extends Controller
             $opening = $initialOpening + $priorCredits - $priorDebits;
             
             $purchasesRaw = DB::table('purchases')
+                ->whereNull('deleted_at')
                 ->where('vendor_id', $v->id)
                 ->where('status_purchase', 'approved')
                 ->whereBetween('purchase_date', [$startDate, $endDate])
@@ -4502,6 +4557,7 @@ class ReportingController extends Controller
                 if ($totalBalance <= 0) continue; // we owe them
 
                 $invoices = DB::table('purchases')
+                    ->whereNull('deleted_at')
                     ->where('vendor_id', $v->id)
                     ->where('purchase_date', '<=', $asOfDate)
                     ->where('status_purchase', 'approved')
@@ -4591,8 +4647,8 @@ class ReportingController extends Controller
         $salesMonth = DB::table('sales')->whereBetween('created_at', [$startOfMonth . ' 00:00:00', $endOfMonth . ' 23:59:59'])->sum('total_net');
 
         // Purchases
-        $purchasesToday = DB::table('purchases')->whereDate('purchase_date', $today)->sum('net_amount');
-        $purchasesMonth = DB::table('purchases')->whereBetween('purchase_date', [$startOfMonth, $endOfMonth])->sum('net_amount');
+        $purchasesToday = DB::table('purchases')->whereNull('deleted_at')->whereDate('purchase_date', $today)->sum('net_amount');
+        $purchasesMonth = DB::table('purchases')->whereNull('deleted_at')->whereBetween('purchase_date', [$startOfMonth, $endOfMonth])->sum('net_amount');
 
         // Expenses
         $expensesTodayV1 = DB::table('expense_vouchers')->where('entry_date', $today)->sum('total_amount');

@@ -1097,25 +1097,104 @@ $(document).ready(function() {
         });
     });
 
-    // Export CSV
+    // Export CSV (Includes History Details: Warehouses, Batches & Expiry, Movement Timeline)
     $('#btnExportCsv').on('click', function () {
         if (!currentReportData || currentReportData.length === 0) {
             alert('No report data to export.');
             return;
         }
 
-        let csv = 'Item Code,Item Name,Category,Unit,Closing Stock (Ctn / Pcs),Cartons,Avg Price (Rs),Stock Value (Rs)\n';
-        $.each(currentReportData, function (i, r) {
-            let stockClean = (r.formatted_stock || '').replace(/"/g, '""');
-            csv += `"${r.item_code || ''}","${r.item_name}","${r.category_name}","${r.unit_name}","${stockClean}","${r.cartons}","${r.average_price}","${r.stock_value}"\n`;
-        });
+        const $btn = $(this);
+        const origHtml = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Exporting...');
 
-        let blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        let link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        let datePart = $('#date_to').val() || new Date().toISOString().slice(0,10);
-        link.download = "Item_Stock_Report_" + datePart + ".csv";
-        link.click();
+        const productIds = currentReportData.map(r => r.id).filter(Boolean);
+        const qCsv = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+
+        $.ajax({
+            url: "{{ route('report.item_stock.export') }}",
+            method: 'POST',
+            data: {
+                _token: "{{ csrf_token() }}",
+                product_ids: productIds
+            },
+            success: function (hist) {
+                const whMap = hist.warehouses || {};
+                const batchMap = hist.batches || {};
+                const movMap = hist.movements || {};
+
+                let lines = [];
+                // Section 1: Item Stock Summary with Warehouse & Batch Overview
+                lines.push('=== ITEM STOCK SUMMARY ===');
+                lines.push('Item Code,Item Name,Category,Unit,Closing Stock (Ctn / Pcs),Cartons,Avg Price (Rs),Stock Value (Rs),Warehouse Distribution,Batches & Expiry');
+                $.each(currentReportData, function (i, r) {
+                    const whText = (whMap[r.id] || []).map(w => `${w.warehouse_name}: ${Number(w.total_pieces || 0)} pcs`).join(' | ');
+                    const bText = (batchMap[r.id] || []).map(b => `${b.batch_no} (Qty: ${Number(b.qty || 0)}, Exp: ${b.expiry_date || '-'})`).join(' | ');
+                    lines.push([
+                        qCsv(r.item_code || ''),
+                        qCsv(r.item_name),
+                        qCsv(r.category_name),
+                        qCsv(r.unit_name),
+                        qCsv(r.formatted_stock || ''),
+                        qCsv(r.cartons),
+                        qCsv(r.average_price),
+                        qCsv(r.stock_value),
+                        qCsv(whText || '-'),
+                        qCsv(bText || '-')
+                    ].join(','));
+                });
+
+                // Section 2: Batches & Expiry Details
+                lines.push('');
+                lines.push('=== BATCHES & EXPIRY HISTORY ===');
+                lines.push('Item Code,Item Name,Batch No,Warehouse,MFG Date,Expiry Date,Qty');
+                $.each(currentReportData, function (i, r) {
+                    (batchMap[r.id] || []).forEach(b => {
+                        lines.push([
+                            qCsv(r.item_code || ''),
+                            qCsv(r.item_name),
+                            qCsv(b.batch_no || ''),
+                            qCsv(b.warehouse_name || ''),
+                            qCsv(b.mfg_date || '-'),
+                            qCsv(b.expiry_date || '-'),
+                            qCsv(Number(b.qty || 0))
+                        ].join(','));
+                    });
+                });
+
+                // Section 3: Stock Movement Timeline
+                lines.push('');
+                lines.push('=== MOVEMENT TIMELINE HISTORY ===');
+                lines.push('Item Code,Item Name,Date,Direction,Ref Type,Ref ID,Qty,Note');
+                $.each(currentReportData, function (i, r) {
+                    (movMap[r.id] || []).forEach(m => {
+                        lines.push([
+                            qCsv(r.item_code || ''),
+                            qCsv(r.item_name),
+                            qCsv(m.created_at || ''),
+                            qCsv((m.type || '').toUpperCase()),
+                            qCsv(m.ref_type || ''),
+                            qCsv(m.ref_id || ''),
+                            qCsv(Number(m.qty || 0)),
+                            qCsv(m.note || '')
+                        ].join(','));
+                    });
+                });
+
+                const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                const datePart = $('#date_to').val() || new Date().toISOString().slice(0, 10);
+                link.download = 'Item_Stock_With_History_' + datePart + '.csv';
+                link.click();
+            },
+            error: function () {
+                alert('Failed to export history details. Please try again.');
+            },
+            complete: function () {
+                $btn.prop('disabled', false).html(origHtml);
+            }
+        });
     });
 
 });
