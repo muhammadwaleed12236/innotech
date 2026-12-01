@@ -3672,7 +3672,7 @@ class ReportingController extends Controller
     public function stockValuationAudit()
     {
         $branchId = $this->getBranchScopeId();
-        $vendors = Vendor::when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+        $vendors = \App\Models\Vendor::when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
             ->orderBy('name')
             ->get();
         return view('admin_panel.reporting.stock_valuation_audit', compact('vendors'));
