@@ -25,7 +25,8 @@
                     <input type="date" id="date_to" class="form-control form-control-sm" style="width: 140px;">
                     <button type="button" id="btnSearch" class="btn btn-primary btn-sm fw-bold px-3"><i class="fas fa-search me-1"></i> Compare</button>
                     <button type="button" id="btnReset" class="btn btn-light border btn-sm fw-bold">Reset</button>
-                    <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm fw-bold"><i class="fas fa-print me-1"></i> Print</button>
+                    <button type="button" id="btnExportExcel" class="btn btn-success btn-sm fw-bold"><i class="fas fa-file-excel me-1"></i> Excel</button>
+                    <button type="button" onclick="window.print()" class="btn btn-danger btn-sm fw-bold"><i class="fas fa-file-pdf me-1"></i> PDF</button>
                 </div>
             </div>
         </div>
@@ -112,6 +113,7 @@ $(document).ready(function() {
             let p = res.purchase || {};
             let s = res.sale || {};
             let c = res.comparison || {};
+            window._cmpData = { p, s, c };
 
             $('#pGrossTp').text(fmt(p.gross_tp));
             $('#pOwnMargin').text(fmt(p.own_margin));
@@ -142,7 +144,69 @@ $(document).ready(function() {
     $('#btnSearch').click(loadComparison);
     $('#btnReset').click(function() {
         $('#date_from, #date_to').val('');
-        loadComparison();
+        $('#btnExportExcel').click(function() {
+        let d = window._cmpData;
+        if (!d) { alert('No data to export'); return; }
+        let csv = [
+            'Section,Metric,Amount',
+            `Purchase,Gross Trade Price (TP),${d.p.gross_tp || 0}`,
+            `Purchase,Own Margin (Dist Disc%),${d.p.own_margin || 0}`,
+            `Purchase,Purchase Tax,${d.p.purchase_tax || 0}`,
+            `Purchase,Adv Tax (0.1%),${d.p.adv_tax || 0}`,
+            `Purchase,Stock Value (Asset Side),${d.p.stock_value_asset || 0}`,
+            `Purchase,Customer Discount Pool (Liability),${d.p.customer_disc || 0}`,
+            `Purchase,Return / Claims Pool (Liability),${d.p.return_claims || 0}`,
+            `Purchase,Vendor Net Payable,${d.p.net_payable || 0}`,
+            `Sale,Total Pieces Sold,${d.s.pieces || 0}`,
+            `Sale,Gross Sale Value,${d.s.gross_sale || 0}`,
+            `Sale,Customer Discount Passed,${d.s.customer_disc || 0}`,
+            `Sale,Sales Tax / Further Tax,${d.s.tax_amount || 0}`,
+            `Sale,Net Sale Receivable,${d.s.net_sale || 0}`,
+            `Reconciliation,Remaining Customer Liability,${d.c.remaining_customer_liability || 0}`,
+            `Reconciliation,Return / Claims Liability,${d.c.return_claims_liability || 0}`,
+            `Reconciliation,Total Other Discount Liabilities,${d.c.total_other_liabilities || 0}`,
+            `Reconciliation,Own Margin Pool,${d.c.own_margin_pool || 0}`,
+            `Reconciliation,Operating Expenses,${d.c.operating_expenses || 0}`
+        ];
+        let blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'sale_vs_purchase_comparison_' + new Date().toISOString().slice(0,10) + '.csv';
+        a.click();
+    });
+
+    loadComparison();
+    });
+
+    $('#btnExportExcel').click(function() {
+        let d = window._cmpData;
+        if (!d) { alert('No data to export'); return; }
+        let csv = [
+            'Section,Metric,Amount',
+            `Purchase,Gross Trade Price (TP),${d.p.gross_tp || 0}`,
+            `Purchase,Own Margin (Dist Disc%),${d.p.own_margin || 0}`,
+            `Purchase,Purchase Tax,${d.p.purchase_tax || 0}`,
+            `Purchase,Adv Tax (0.1%),${d.p.adv_tax || 0}`,
+            `Purchase,Stock Value (Asset Side),${d.p.stock_value_asset || 0}`,
+            `Purchase,Customer Discount Pool (Liability),${d.p.customer_disc || 0}`,
+            `Purchase,Return / Claims Pool (Liability),${d.p.return_claims || 0}`,
+            `Purchase,Vendor Net Payable,${d.p.net_payable || 0}`,
+            `Sale,Total Pieces Sold,${d.s.pieces || 0}`,
+            `Sale,Gross Sale Value,${d.s.gross_sale || 0}`,
+            `Sale,Customer Discount Passed,${d.s.customer_disc || 0}`,
+            `Sale,Sales Tax / Further Tax,${d.s.tax_amount || 0}`,
+            `Sale,Net Sale Receivable,${d.s.net_sale || 0}`,
+            `Reconciliation,Remaining Customer Liability,${d.c.remaining_customer_liability || 0}`,
+            `Reconciliation,Return / Claims Liability,${d.c.return_claims_liability || 0}`,
+            `Reconciliation,Total Other Discount Liabilities,${d.c.total_other_liabilities || 0}`,
+            `Reconciliation,Own Margin Pool,${d.c.own_margin_pool || 0}`,
+            `Reconciliation,Operating Expenses,${d.c.operating_expenses || 0}`
+        ];
+        let blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'sale_vs_purchase_comparison_' + new Date().toISOString().slice(0,10) + '.csv';
+        a.click();
     });
 
     loadComparison();

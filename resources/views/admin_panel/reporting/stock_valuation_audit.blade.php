@@ -83,8 +83,11 @@
                     <button type="button" id="btnReset" class="btn btn-light border btn-sm fw-bold">
                         Reset
                     </button>
-                    <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm fw-bold">
-                        <i class="fas fa-print me-1"></i> Print
+                    <button type="button" id="btnExportExcel" class="btn btn-success btn-sm fw-bold">
+                        <i class="fas fa-file-excel me-1"></i> Excel
+                    </button>
+                    <button type="button" onclick="window.print()" class="btn btn-danger btn-sm fw-bold">
+                        <i class="fas fa-file-pdf me-1"></i> PDF
                     </button>
                 </div>
             </div>
@@ -330,7 +333,43 @@ $(document).ready(function() {
     $('#btnReset').click(function() {
         $('#date_from, #date_to').val('');
         $('#vendor_id').val('all');
-        loadAudit();
+        $('#btnExportExcel').click(function() {
+        let rows = window._auditRows || [];
+        if (!rows.length) { alert('No data to export'); return; }
+        let csv = ['Invoice #,Date,Vendor,Item,Batch,Exp Date,Qty (Pcs),Gross TP,Own Margin,Purchase Tax,Adv Tax (0.1%),Stock Value (Asset),Other Disc (Liability),Net Payable'];
+        rows.forEach(r => {
+            csv.push([
+                `"${r.invoice_no}"`, `"${r.purchase_date}"`, `"${(r.vendor_name||'').replace(/"/g,'""')}"`,
+                `"${(r.item_name||'').replace(/"/g,'""')}"`, `"${r.batch_no}"`, `"${r.exp_date}"`,
+                r.pieces, r.gross_tp, r.own_margin, r.purchase_tax, r.adv_tax, r.stock_value_asset, r.other_disc_liability, r.net_payable
+            ].join(','));
+        });
+        let blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'stock_valuation_audit_' + new Date().toISOString().slice(0,10) + '.csv';
+        a.click();
+    });
+
+    loadAudit();
+    });
+
+    $('#btnExportExcel').click(function() {
+        let rows = window._auditRows || [];
+        if (!rows.length) { alert('No data to export'); return; }
+        let csv = ['Invoice #,Date,Vendor,Item,Batch,Exp Date,Qty (Pcs),Gross TP,Own Margin,Purchase Tax,Adv Tax (0.1%),Stock Value (Asset),Other Disc (Liability),Net Payable'];
+        rows.forEach(r => {
+            csv.push([
+                `"${r.invoice_no}"`, `"${r.purchase_date}"`, `"${(r.vendor_name||'').replace(/"/g,'""')}"`,
+                `"${(r.item_name||'').replace(/"/g,'""')}"`, `"${r.batch_no}"`, `"${r.exp_date}"`,
+                r.pieces, r.gross_tp, r.own_margin, r.purchase_tax, r.adv_tax, r.stock_value_asset, r.other_disc_liability, r.net_payable
+            ].join(','));
+        });
+        let blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'stock_valuation_audit_' + new Date().toISOString().slice(0,10) + '.csv';
+        a.click();
     });
 
     loadAudit();

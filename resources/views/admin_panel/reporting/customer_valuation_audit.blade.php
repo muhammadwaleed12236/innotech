@@ -33,7 +33,8 @@
                     </select>
                     <button type="button" id="btnSearch" class="btn btn-primary btn-sm fw-bold px-3"><i class="fas fa-search me-1"></i> Filter</button>
                     <button type="button" id="btnReset" class="btn btn-light border btn-sm fw-bold">Reset</button>
-                    <button type="button" onclick="window.print()" class="btn btn-outline-secondary btn-sm fw-bold"><i class="fas fa-print me-1"></i> Print</button>
+                    <button type="button" id="btnExportExcel" class="btn btn-success btn-sm fw-bold"><i class="fas fa-file-excel me-1"></i> Excel</button>
+                    <button type="button" onclick="window.print()" class="btn btn-danger btn-sm fw-bold"><i class="fas fa-file-pdf me-1"></i> PDF</button>
                 </div>
             </div>
         </div>
@@ -115,6 +116,7 @@ $(document).ready(function() {
             $('#kpiNetSale').text(fmt(t.net_sale));
 
             let rows = res.rows || [];
+            window._custRows = rows;
             if (rows.length === 0) {
                 $('#custBody').html('<tr><td colspan="10" class="text-center py-4 text-muted">No sales found.</td></tr>');
                 $('#custFoot').empty();
@@ -154,7 +156,41 @@ $(document).ready(function() {
     $('#btnReset').click(function() {
         $('#date_from, #date_to').val('');
         $('#customer_id').val('all');
-        loadCustomerAudit();
+        $('#btnExportExcel').click(function() {
+        let rows = window._custRows || [];
+        if (!rows.length) { alert('No data to export'); return; }
+        let csv = ['Invoice #,Date,Customer,Item,Qty (Pcs),Gross Sale,Customer Disc,Tax,Net Sale'];
+        rows.forEach(r => {
+            csv.push([
+                `"${r.invoice_no}"`, `"${r.sale_date}"`, `"${(r.customer_name||'').replace(/"/g,'""')}"`,
+                `"${(r.item_name||'').replace(/"/g,'""')}"`, r.pieces, r.gross_sale, r.customer_disc, r.tax_amount, r.net_sale
+            ].join(','));
+        });
+        let blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'customer_sales_audit_' + new Date().toISOString().slice(0,10) + '.csv';
+        a.click();
+    });
+
+    loadCustomerAudit();
+    });
+
+    $('#btnExportExcel').click(function() {
+        let rows = window._custRows || [];
+        if (!rows.length) { alert('No data to export'); return; }
+        let csv = ['Invoice #,Date,Customer,Item,Qty (Pcs),Gross Sale,Customer Disc,Tax,Net Sale'];
+        rows.forEach(r => {
+            csv.push([
+                `"${r.invoice_no}"`, `"${r.sale_date}"`, `"${(r.customer_name||'').replace(/"/g,'""')}"`,
+                `"${(r.item_name||'').replace(/"/g,'""')}"`, r.pieces, r.gross_sale, r.customer_disc, r.tax_amount, r.net_sale
+            ].join(','));
+        });
+        let blob = new Blob(['\uFEFF' + csv.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        let a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'customer_sales_audit_' + new Date().toISOString().slice(0,10) + '.csv';
+        a.click();
     });
 
     loadCustomerAudit();
