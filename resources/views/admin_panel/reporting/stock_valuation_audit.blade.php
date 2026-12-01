@@ -142,6 +142,7 @@
                         <th>Date</th>
                         <th>Vendor</th>
                         <th>Item</th>
+                        <th>Batch / Exp</th>
                         <th class="text-end">Qty (Pcs)</th>
                         <th class="text-end">Gross TP</th>
                         <th class="text-end" style="color:#d8b4fe;">(-) Own Margin</th>
@@ -150,13 +151,52 @@
                         <th class="text-end" style="background:#0369a1;">Stock Value (Asset)</th>
                         <th class="text-end" style="background:#991b1b;">Other Disc (Liability)</th>
                         <th class="text-end">Net Payable</th>
+                        <th class="text-center no-print">History</th>
                     </tr>
                 </thead>
                 <tbody id="auditBody">
-                    <tr><td colspan="13" class="text-center py-4 text-muted">Loading...</td></tr>
+                    <tr><td colspan="15" class="text-center py-4 text-muted">Loading...</td></tr>
                 </tbody>
                 <tfoot id="auditFoot" class="table-light fw-bold"></tfoot>
             </table>
+        </div>
+    </div>
+</div>
+
+{{-- Batch & Purchase History Modal --}}
+<div class="modal fade" id="itemHistoryModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white py-2">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fas fa-history me-2"></i>Batch &amp; Purchase History: <span id="histModalTitle" class="text-info"></span>
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-2">
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered table-hover mb-0" style="font-size: 12px;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Invoice #</th>
+                                <th>Batch</th>
+                                <th>Exp Date</th>
+                                <th class="text-end">Qty (Pcs)</th>
+                                <th class="text-end">Gross TP</th>
+                                <th class="text-end" style="color:#7e22ce;">Own Margin</th>
+                                <th class="text-end" style="color:#b45309;">Cust Disc</th>
+                                <th class="text-end text-danger">Return / Claims</th>
+                                <th class="text-end">Tax + Adv Tax</th>
+                                <th class="text-end text-primary">Stock (Asset)</th>
+                                <th class="text-end fw-bold">Net Payable</th>
+                            </tr>
+                        </thead>
+                        <tbody id="histModalBody"></tbody>
+                        <tfoot id="histModalFoot" class="table-light fw-bold"></tfoot>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -185,9 +225,12 @@ $(document).ready(function() {
             $('#kpiOtherLiab').text(fmt(t.other_disc_liability));
             $('#kpiNetPayable').text(fmt(t.net_payable));
 
+            let allAuditRows = [];
             let rows = res.rows || [];
+            allAuditRows = rows;
+            window._auditRows = rows;
             if (rows.length === 0) {
-                $('#auditBody').html('<tr><td colspan="13" class="text-center py-4 text-muted">No purchase items found.</td></tr>');
+                $('#auditBody').html('<tr><td colspan="15" class="text-center py-4 text-muted">No purchase items found.</td></tr>');
                 $('#auditFoot').empty();
                 return;
             }
@@ -201,8 +244,12 @@ $(document).ready(function() {
                     <td class="font-monospace fw-bold"><a href="${invUrl}" target="_blank">${r.invoice_no}</a></td>
                     <td>${r.purchase_date}</td>
                     <td>${r.vendor_name}</td>
-                    <td><div class="fw-semibold">${r.item_name}</div><small class="text-muted">${r.item_code}</small></td>
-                    <td class="text-end font-monospace">${parseFloat(r.pieces).toLocaleString()}</td>
+                    <td>
+                        <div class="fw-semibold text-primary" style="cursor:pointer;" onclick="openItemHistory(${r.product_id}, '${(r.item_name || '').replace(/'/g, "\\'")}')">${r.item_name}</div>
+                        <small class="text-muted">${r.item_code}</small>
+                    </td>
+                    <td><span class="badge bg-light text-dark border">${r.batch_no}</span><small class="d-block text-muted">${r.exp_date}</small></td>
+                    <td class="text-end font-monospace fw-bold">${parseFloat(r.pieces).toLocaleString()} Pcs</td>
                     <td class="text-end font-monospace">${fmt(r.gross_tp)}</td>
                     <td class="text-end font-monospace fw-bold" style="color:#7e22ce;">${fmt(r.own_margin)}</td>
                     <td class="text-end font-monospace">${fmt(r.purchase_tax)}</td>
@@ -210,12 +257,17 @@ $(document).ready(function() {
                     <td class="text-end font-monospace fw-bold text-primary" style="background:#f0f9ff;">${fmt(r.stock_value_asset)}</td>
                     <td class="text-end font-monospace fw-bold text-danger" style="background:#fef2f2;" title="${liabTitle}">${fmt(r.other_disc_liability)}</td>
                     <td class="text-end font-monospace fw-bold">${fmt(r.net_payable)}</td>
+                    <td class="text-center no-print">
+                        <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" onclick="openItemHistory(${r.product_id}, '${(r.item_name || '').replace(/'/g, "\\'")}')" title="View Batch & Purchase History">
+                            <i class="fas fa-history"></i>
+                        </button>
+                    </td>
                 </tr>`;
             });
             $('#auditBody').html(html);
 
             $('#auditFoot').html(`<tr>
-                <td colspan="6" class="text-end">TOTALS:</td>
+                <td colspan="7" class="text-end">TOTALS:</td>
                 <td class="text-end font-monospace">${fmt(t.gross_tp)}</td>
                 <td class="text-end font-monospace" style="color:#7e22ce;">${fmt(t.own_margin)}</td>
                 <td class="text-end font-monospace">${fmt(t.purchase_tax)}</td>
@@ -223,9 +275,56 @@ $(document).ready(function() {
                 <td class="text-end font-monospace text-primary" style="background:#e0f2fe;">${fmt(t.stock_value_asset)}</td>
                 <td class="text-end font-monospace text-danger" style="background:#fee2e2;">${fmt(t.other_disc_liability)}</td>
                 <td class="text-end font-monospace">${fmt(t.net_payable)}</td>
+                <td class="no-print"></td>
             </tr>`);
         });
     }
+
+    window.openItemHistory = function(productId, itemName) {
+        let matches = (window._auditRows || []).filter(r => r.product_id == productId);
+        $('#histModalTitle').text(itemName);
+        let hHtml = '';
+        let sPcs = 0, sTp = 0, sOwn = 0, sCust = 0, sRet = 0, sTax = 0, sAsset = 0, sNet = 0;
+        matches.forEach(m => {
+            let taxSum = parseFloat(m.purchase_tax || 0) + parseFloat(m.adv_tax || 0);
+            sPcs += parseFloat(m.pieces || 0);
+            sTp += parseFloat(m.gross_tp || 0);
+            sOwn += parseFloat(m.own_margin || 0);
+            sCust += parseFloat(m.customer_disc || 0);
+            sRet += parseFloat(m.return_claims || 0);
+            sTax += taxSum;
+            sAsset += parseFloat(m.stock_value_asset || 0);
+            sNet += parseFloat(m.net_payable || 0);
+
+            hHtml += `<tr>
+                <td>${m.purchase_date}</td>
+                <td class="font-monospace fw-bold">${m.invoice_no}</td>
+                <td><span class="badge bg-light text-dark border">${m.batch_no}</span></td>
+                <td>${m.exp_date}</td>
+                <td class="text-end font-monospace fw-bold">${parseFloat(m.pieces).toLocaleString()} Pcs</td>
+                <td class="text-end font-monospace">${fmt(m.gross_tp)}</td>
+                <td class="text-end font-monospace" style="color:#7e22ce;">${fmt(m.own_margin)}</td>
+                <td class="text-end font-monospace" style="color:#b45309;">${fmt(m.customer_disc)}</td>
+                <td class="text-end font-monospace text-danger">${fmt(m.return_claims)}</td>
+                <td class="text-end font-monospace">${fmt(taxSum)}</td>
+                <td class="text-end font-monospace fw-bold text-primary">${fmt(m.stock_value_asset)}</td>
+                <td class="text-end font-monospace fw-bold">${fmt(m.net_payable)}</td>
+            </tr>`;
+        });
+        $('#histModalBody').html(hHtml);
+        $('#histModalFoot').html(`<tr>
+            <td colspan="4" class="text-end">TOTAL (${matches.length} Purchases):</td>
+            <td class="text-end font-monospace">${sPcs.toLocaleString()} Pcs</td>
+            <td class="text-end font-monospace">${fmt(sTp)}</td>
+            <td class="text-end font-monospace" style="color:#7e22ce;">${fmt(sOwn)}</td>
+            <td class="text-end font-monospace" style="color:#b45309;">${fmt(sCust)}</td>
+            <td class="text-end font-monospace text-danger">${fmt(sRet)}</td>
+            <td class="text-end font-monospace">${fmt(sTax)}</td>
+            <td class="text-end font-monospace text-primary">${fmt(sAsset)}</td>
+            <td class="text-end font-monospace">${fmt(sNet)}</td>
+        </tr>`);
+        new bootstrap.Modal(document.getElementById('itemHistoryModal')).show();
+    };
 
     $('#btnSearch').click(loadAudit);
     $('#btnReset').click(function() {

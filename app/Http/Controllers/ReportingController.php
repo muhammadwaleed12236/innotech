@@ -3706,9 +3706,13 @@ class ReportingController extends Controller
                 'p.invoice_no',
                 'p.purchase_date',
                 'v.name as vendor_name',
+                'prod.id as product_id',
                 'prod.item_code',
                 'prod.item_name',
+                'prod.pieces_per_box as prod_ppb',
                 'pi.color as variant_color',
+                'pi.batch_no',
+                'pi.exp_date',
                 'pi.qty',
                 'pi.unit',
                 'pi.pieces_per_box',
@@ -3788,9 +3792,10 @@ class ReportingController extends Controller
 
             $stockValueAsset = $beforeWht + $advTax;
             $otherDiscLiability = $custDisc + $returnClaims;
-            $netPayable = (float)$r->line_total;
+            // Net Payable = Gross TP - Own Margin - Other Disc + Purchase Tax + Adv Tax (0.1%)
+            $netPayable = max(0, $grossTp - $ownMargin - $otherDiscLiability) + $purchaseTax + $advTax;
 
-            $ppb = (float)($r->pieces_per_box > 0 ? $r->pieces_per_box : 1);
+            $ppb = (float)($r->pieces_per_box > 0 ? $r->pieces_per_box : ($r->prod_ppb > 0 ? $r->prod_ppb : 1));
             if ($r->boxes_qty > 0 || $r->loose_qty > 0) {
                 $pieces = ((int)$r->boxes_qty * $ppb) + (int)$r->loose_qty;
             } elseif (in_array(strtolower($r->unit ?? ''), ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl'])) {
@@ -3823,11 +3828,14 @@ class ReportingController extends Controller
 
             $rows[] = [
                 'purchase_id' => $r->purchase_id,
+                'product_id' => $r->product_id,
                 'invoice_no' => $r->invoice_no ?: ('#' . $r->purchase_id),
                 'purchase_date' => $r->purchase_date ? date('d-M-Y', strtotime($r->purchase_date)) : '—',
                 'vendor_name' => $r->vendor_name ?: '—',
                 'item_code' => $r->item_code ?: '',
                 'item_name' => $displayItemName,
+                'batch_no' => $r->batch_no ?: '—',
+                'exp_date' => $r->exp_date ? date('d-M-Y', strtotime($r->exp_date)) : '—',
                 'pieces' => $pieces,
                 'gross_tp' => round($grossTp, 2),
                 'own_margin' => round($ownMargin, 2),
