@@ -3870,6 +3870,181 @@ class ReportingController extends Controller
         ]);
     }
 
+    public function customerValuationAudit()
+    {
+        $branchId = $this->getBranchScopeId();
+        $customers = \App\Models\Customer::when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->orderBy('customer_name')
+            ->get()
+            ->unique(fn($c) => strtolower(trim($c->customer_name)))
+            ->values();
+        return view('admin_panel.reporting.customer_valuation_audit', compact('customers'));
+    }
+
+    public function fetchCustomerValuationAudit(Request $request)
+    {
+        $branchId = $this->getBranchScopeId();
+        $dateFrom = $request->date_from;
+        $dateTo = $request->date_to;
+        $customerId = $request->customer_id;
+
+        $query = DB::table('sale_items as si')
+            ->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->leftJoin('products as prod', 'prod.id', '=', 'si.product_id')
+            ->leftJoin('customers as c', 'c.id', '=', 's.customer_id')
+            ->whereIn('s.sale_status', ['posted', 'returned'])
+            ->when($branchId !== null, fn($q) => $q->where('s.branch_id', $branchId))
+            ->when($dateFrom, fn($q) => $q->whereDate('s.created_at', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('s.created_at', '<=', $dateTo))
+            ->when($customerId && $customerId !== 'all', fn($q) => $q->where('s.customer_id', $customerId))
+            ->select(
+                's.id as sale_id',
+                's.invoice_no',
+                's.created_at as sale_date',
+                'c.id as customer_id',
+                'c.customer_name',
+                'prod.id as product_id',
+                'prod.item_code',
+                'prod.item_name',
+                'si.product_name as manual_name',
+                'si.color as variant_color',
+                'si.total_pieces',
+                'si.qty',
+                'si.price',
+                'si.discount_amount',
+                'si.reg_disc_amount',
+                'si.sp_disc_amount',
+                'si.sales_tax_amount',
+                'si.further_tax_amount',
+                'si.total'
+            )
+            ->orderBy('s.created_at', 'desc')
+            ->orderBy('s.id', 'desc')
+            ->get();
+
+        $rows = [];
+        $totals = [
+            'pieces' => 0,
+            'gross_sale' => 0,
+            'customer_disc' => 0,
+            'tax_amount' => 0,
+            'net_sale' => 0,
+        ];
+
+        foreach ($query as $r) {
+            $pieces = (float)($r->total_pieces > 0 ? $r->total_pieces : $r->qty);
+            $grossSale = (float)$r->price * $pieces;
+            if ($grossSale <= 0) {
+                $grossSale = (float)$r->total + (float)($r->discount_amount ?? 0);
+            }
+            $custDisc = (float)($r->discount_amount > 0 ? $r->discount_amount : ((float)($r->reg_disc_amount ?? 0) + (float)($r->sp_disc_amount ?? 0)));
+            $taxAmt = (float)($r->sales_tax_amount ?? 0) + (float)($r->further_tax_amount ?? 0);
+            $netSale = (float)$r->total;
+
+            $baseName = $r->item_name ?: ($r->manual_name ?: 'Item');
+            $displayItemName = $baseName;
+            if (!empty($r->variant_color)) {
+                $decoded = base64_decode($r->variant_color, true);
+                $vData = ($decoded !== false) ? json_decode($decoded, true) : null;
+                if (empty($vData) || !is_array($vData)) {
+                    $vData = json_decode($r->variant_color, true);
+                }
+                if (!empty($vData) && is_array($vData)) {
+                    $vName = trim($vData['name'] ?? ($vData['variant_name'] ?? ''));
+                    if ($vName !== '' && strcasecmp($vName, $baseName) !== 0) {
+                        $displayItemName = stripos($vName, $baseName) !== false ? $vName : ($baseName . ' — ' . $vName);
+                    }
+                }
+            }
+
+            $rows[] = [
+                'sale_id' => $r->sale_id,
+                'customer_id' => $r->customer_id,
+                'invoice_no' => $r->invoice_no ?: ('INV-' . $r->sale_id),
+                'sale_date' => $r->sale_date ? date('d-M-Y', strtotime($r->sale_date)) : '—',
+                'customer_name' => $r->customer_name ?: 'Walk-in',
+                'item_code' => $r->item_code ?: '',
+                'item_name' => $displayItemName,
+                'pieces' => $pieces,
+                'gross_sale' => round($grossSale, 2),
+                'customer_disc' => round($custDisc, 2),
+                'tax_amount' => round($taxAmt, 2),
+                'net_sale' => round($netSale, 2),
+            ];
+
+            $totals['pieces'] += $pieces;
+            $totals['gross_sale'] += $grossSale;
+            $totals['customer_disc'] += $custDisc;
+            $totals['tax_amount'] += $taxAmt;
+            $totals['net_sale'] += $netSale;
+        }
+
+        foreach ($totals as $k => $v) {
+            $totals[$k] = round($v, 2);
+        }
+
+        return response()->json([
+            'rows' => $rows,
+            'totals' => $totals,
+        ]);
+    }
+
+    public function salePurchaseComparison()
+    {
+        return view('admin_panel.reporting.sale_purchase_comparison');
+    }
+
+    public function fetchSalePurchaseComparison(Request $request)
+    {
+        $branchId = $this->getBranchScopeId();
+        $dateFrom = $request->date_from;
+        $dateTo = $request->date_to;
+
+        // 1. Purchase Totals
+        $pAudit = $this->fetchStockValuationAudit($request)->getData(true);
+        $pt = $pAudit['totals'] ?? [];
+
+        // 2. Sale Totals
+        $sAudit = $this->fetchCustomerValuationAudit($request)->getData(true);
+        $st = $sAudit['totals'] ?? [];
+
+        // 3. Operating Expenses
+        $expV1 = DB::table('expense_vouchers')
+            ->when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->when($dateFrom, fn($q) => $q->whereDate('entry_date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('entry_date', '<=', $dateTo))
+            ->sum('total_amount');
+        $expV2 = DB::table('voucher_masters')
+            ->where('voucher_type', 'expense')
+            ->when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->when($dateFrom, fn($q) => $q->whereDate('date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('date', '<=', $dateTo))
+            ->sum('total_amount');
+        $expenses = (float)$expV1 + (float)$expV2;
+
+        $custPool = (float)($pt['customer_disc'] ?? 0);
+        $custGiven = (float)($st['customer_disc'] ?? 0);
+        $remainingCustLiab = max(0, $custPool - $custGiven);
+        $returnClaimsLiab = (float)($pt['return_claims'] ?? 0);
+        $ownMarginPool = (float)($pt['own_margin'] ?? 0);
+        $netSale = (float)($st['net_sale'] ?? 0);
+
+        return response()->json([
+            'purchase' => $pt,
+            'sale' => $st,
+            'comparison' => [
+                'customer_disc_pool' => round($custPool, 2),
+                'customer_disc_given' => round($custGiven, 2),
+                'remaining_customer_liability' => round($remainingCustLiab, 2),
+                'return_claims_liability' => round($returnClaimsLiab, 2),
+                'total_other_liabilities' => round($remainingCustLiab + $returnClaimsLiab, 2),
+                'own_margin_pool' => round($ownMarginPool, 2),
+                'operating_expenses' => round($expenses, 2),
+                'has_sales' => $netSale > 0,
+            ]
+        ]);
+    }
+
     public function recovery_report()
     {
         return view('admin_panel.reporting.recovery_report');

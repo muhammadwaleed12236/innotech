@@ -1215,6 +1215,10 @@
                                         @endcan
                                         <li><a href="{{ route('report.stock_valuation_audit') }}"><i class="fa-solid fa-calculator text-primary"></i>
                                                 Stock Valuation Audit</a></li>
+                                        <li><a href="{{ route('report.customer_valuation_audit') }}"><i class="fa-solid fa-users text-success"></i>
+                                                Customer Sales Audit</a></li>
+                                        <li><a href="{{ route('report.sale_purchase_comparison') }}"><i class="fa-solid fa-code-compare text-warning"></i>
+                                                Sale vs Purchase</a></li>
                                         <li><a href="{{ route('report.trial_balance') }}"><i class="fa-solid fa-scale-unbalanced-flip text-primary"></i>
                                                 Trial Balance</a></li>
                                         <li><a href="{{ route('report.general_ledger') }}"><i class="fa-solid fa-book-journal-whills text-info"></i>
