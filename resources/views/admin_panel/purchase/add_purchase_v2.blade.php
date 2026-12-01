@@ -78,14 +78,19 @@
         .purchase-page .form-select {
             height: var(--pos-input-h);
             border: 1px solid var(--pos-border);
-            border-radius: 6px;
+            border-radius: 7px;
             padding: 6px 10px;
-            font-size: 13.5px;
+            font-size: 13px;
             font-weight: 500;
             color: var(--pos-text);
             background-color: #ffffff;
             box-shadow: none;
             transition: border-color .12s ease, box-shadow .12s ease;
+        }
+        .purchase-page select.form-select {
+            padding-right: 30px !important;
+            background-position: right 10px center !important;
+            cursor: pointer;
         }
         .purchase-page .form-control::placeholder {
             color: #94A3B8;
@@ -154,13 +159,67 @@
             border-right: none !important;
         }
         .customer-input-group #btnOpenAddVendorModal {
-            border-radius: 0 6px 6px 0 !important;
+            border-radius: 0 !important;
             border-left: 1px solid var(--pos-border) !important;
             height: var(--pos-input-h) !important;
-            padding: 0 12px !important;
+            padding: 0 11px !important;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+        }
+        .customer-input-group #btnOpenVendorDetailsModal {
+            border-radius: 0 7px 7px 0 !important;
+            height: var(--pos-input-h) !important;
+            padding: 0 11px !important;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Wide Professional Select2 Product Dropdown */
+        .select2-dropdown.purchase-product-dropdown {
+            min-width: 460px !important;
+            max-width: 600px !important;
+            width: auto !important;
+            border: 1.5px solid #2563EB !important;
+            border-radius: 10px !important;
+            box-shadow: 0 14px 36px rgba(15, 23, 42, 0.18) !important;
+            overflow: hidden !important;
+            z-index: 9999 !important;
+        }
+        .purchase-product-dropdown .select2-search--dropdown {
+            padding: 8px 10px !important;
+            background: #F8FAFC !important;
+            border-bottom: 1px solid #E2E8F0 !important;
+        }
+        .purchase-product-dropdown .select2-search__field {
+            border: 1.5px solid #CBD5E1 !important;
+            border-radius: 7px !important;
+            padding: 6px 10px !important;
+            font-size: 13px !important;
+            outline: none !important;
+        }
+        .purchase-product-dropdown .select2-search__field:focus {
+            border-color: #2563EB !important;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+        }
+        .purchase-product-dropdown .select2-results__options {
+            max-height: 300px !important;
+        }
+        .purchase-product-dropdown .select2-results__option {
+            padding: 8px 12px !important;
+            border-bottom: 1px solid #F1F5F9 !important;
+            border-left: 3px solid transparent;
+            transition: background 0.12s ease;
+        }
+        .purchase-product-dropdown .select2-results__option--highlighted[aria-selected] {
+            background-color: #EFF6FF !important;
+            color: #0F172A !important;
+            border-left-color: #2563EB !important;
+        }
+        .purchase-product-dropdown .select2-results__option[aria-selected=true] {
+            background-color: #E0E7FF !important;
+            color: #1E3A8A !important;
         }
 
         /* ---------- PAGE HEADER ---------- */
@@ -379,22 +438,60 @@
             background: #ffffff;
         }
         .sales-table thead th {
-            background: #E2E8F0 !important;
+            background: linear-gradient(180deg, #F1F5F9 0%, #E2E8F0 100%) !important;
             color: #1E293B !important;
-            font-size: 10px !important;
+            font-size: 10.5px !important;
             font-weight: 700 !important;
             text-transform: uppercase;
-            letter-spacing: .2px;
-            padding: 3px 2px !important;
+            letter-spacing: .25px;
+            padding: 6px 4px !important;
             border: 1px solid #94A3B8 !important;
             text-align: center;
             vertical-align: middle;
             white-space: normal !important;
-            line-height: 1.15 !important;
+            line-height: 1.2 !important;
         }
         .sales-table thead th.col-product {
+            text-align: left !important;
+            padding-left: 10px !important;
+        }
+
+        /* Single-Row Compact WHT (0.1%) Cell */
+        .wht-cell-wrap {
+            display: flex;
+            align-items: center;
+            height: 34px;
+            width: 100%;
+        }
+        .wht-pct-group {
+            display: flex;
+            align-items: center;
+            width: 54px;
+            flex-shrink: 0;
+            height: 34px;
+            border-right: 1px solid #CBD5E1;
+            background: #FFFBEB;
+        }
+        .wht-pct-group .item-wht-percent {
+            width: 38px !important;
+            padding: 2px 2px !important;
+            font-size: 11.5px !important;
+            color: #92400E !important;
             text-align: center !important;
-            padding-left: 4px !important;
+        }
+        .wht-pct-unit {
+            font-size: 10px;
+            font-weight: 700;
+            color: #B45309;
+            padding-right: 4px;
+            user-select: none;
+        }
+        .wht-cell-wrap .item-wht-amt {
+            flex: 1 1 auto;
+            min-width: 0;
+            font-size: 12px !important;
+            color: #B45309 !important;
+            padding: 2px 5px !important;
         }
         .sales-table tbody td {
             padding: 0 !important;
@@ -819,7 +916,7 @@
                     @if(auth()->user()->isSuperAdmin())
                     <div class="d-flex align-items-center gap-2">
                         <label class="field-label mb-0 text-nowrap fw-bold"><i class="fas fa-code-branch text-danger me-1"></i>Branch: <span class="text-danger">*</span></label>
-                        <select class="form-select form-select-sm fw-bold border-danger shadow-sm" name="branch_id" id="branchSelect" required style="min-width: 160px;">
+                        <select class="form-select form-select-sm fw-bold border-danger shadow-sm" name="branch_id" id="branchSelect" required style="min-width: 190px;">
                             <option value="">-- Select Branch --</option>
                             @foreach ($allBranches ?? [] as $branch)
                                 <option value="{{ $branch->id }}">{{ $branch->name }}</option>
@@ -842,7 +939,7 @@
                     @if($canSelectWarehouse)
                     <div class="d-flex align-items-center gap-2">
                         <label class="field-label mb-0 text-nowrap fw-bold"><i class="fas fa-warehouse text-primary me-1"></i>Warehouse:</label>
-                        <select class="form-select form-select-sm fw-bold border-primary shadow-sm" name="warehouse_id" id="warehouseSelect" style="min-width: 150px;">
+                        <select class="form-select form-select-sm fw-bold border-primary shadow-sm" name="warehouse_id" id="warehouseSelect" style="min-width: 175px;">
                             @foreach ($Warehouse as $w)
                                 <option value="{{ $w->id }}" {{ ($userWarehouseId ?? 1) == $w->id ? 'selected' : '' }}>
                                     {{ $w->warehouse_name ?? $w->name ?? ('Warehouse ' . $w->id) }}
@@ -879,21 +976,22 @@
                     <table class="sales-table" id="purchaseTable">
                         <thead>
                             <tr>
-                                <th style="width: 28px;" class="text-center">#</th>
-                                <th class="col-product text-center" style="width: 140px; min-width: 135px;">Item</th>
+                                <th style="width: 30px;" class="text-center">#</th>
+                                <th class="col-product text-left" style="width: 280px; min-width: 260px;">Item</th>
                                 <th style="width: 65px;" class="text-center" title="Unit / Carton">Carton</th>
                                 <th style="width: 65px;" class="text-center">Qty</th>
                                 <th style="width: 95px;" class="text-center" title="Retail Value Exc. All Taxes">Retail<br>Value</th>
                                 <th style="width: 95px;" class="text-center" title="Trade Value Exc. All Taxes">Trade<br>Value</th>
                                 <th style="width: 70px;" class="text-center" title="Trade Discount Rate (%)">Disc -<br>Trader</th>
-                                <th style="width: 90px;" class="text-center" title="Discount Value Amount">Discount<br>Value</th>
+                                <th style="width: 95px;" class="text-center" title="Discount Value Amount">Discount<br>Value</th>
                                 <th style="width: 95px;" class="text-center" title="Value After Discount">Value After<br>Discount</th>
                                 @if($purchaseGstEnabled ?? true)
                                     <th style="width: 65px;" class="col-purchase-gst text-center" title="Sales Tax Rate (%)">Sales Tax<br>(%)</th>
                                     <th style="width: 100px;" class="col-purchase-gst text-center" title="Sales Tax on Retail Value">Sales Tax on<br>Retail Value</th>
                                     <th style="width: 105px;" class="col-purchase-gst text-center" title="Sales Tax on Disct. Trade">Sales Tax on<br>Disct. Trade</th>
                                 @endif
-                                <th style="width: 100px;" class="text-center">Total</th>
+                                <th style="width: 125px; min-width: 120px;" class="text-center" title="Withholding Tax 0.1% per product">WHT<br>(0.1%)</th>
+                                <th style="width: 105px;" class="text-center">Total</th>
                                 <th style="width: 28px;" class="text-center"><i class="fas fa-times text-danger"></i></th>
                             </tr>
                         </thead>
@@ -918,6 +1016,7 @@
                                     <td class="text-end fw-bold text-success py-2 pe-1 font-monospace" style="font-size: 12.5px;" id="tStRetail">0.00</td>
                                     <td class="text-end fw-bold text-info py-2 pe-1 font-monospace" style="font-size: 12.5px;" id="tStTrade">0.00</td>
                                 @endif
+                                <td class="text-end fw-bold text-warning-emphasis py-2 pe-1 font-monospace" style="font-size: 12.5px;" id="tWhtAmount">0.00</td>
                                 <td class="text-end fw-bold text-dark py-2 pe-1 font-monospace fs-6" style="background: #EFF6FF; border-left: 2px solid #2563EB !important; border-right: 2px solid #2563EB !important;" id="totalAmount">0.00</td>
                                 <td style="background: #F8FAFC;"></td>
                             </tr>
@@ -952,7 +1051,7 @@
                             <div class="p-2 bg-white border rounded" style="border-left: 3px solid #2563EB !important;">
                                 <span class="d-block text-primary fw-bold text-uppercase" style="font-size: 10px;">Withholding Tax (WHT)</span>
                                 <div class="input-group input-group-sm mt-1">
-                                    <input type="number" step="0.01" class="form-control text-center fw-bold p-1" id="whtPct" name="wht_percent" placeholder="0" style="max-width: 48px;" value="0">
+                                    <input type="number" step="0.01" class="form-control text-center fw-bold p-1" id="whtPct" name="wht_percent" placeholder="0.1" style="max-width: 52px;" value="0.1">
                                     <span class="input-group-text px-1 bg-light small fw-bold">%</span>
                                     <input type="number" step="0.01" class="form-control text-end fw-bold p-1" id="whtAmount" name="wht_amount" placeholder="0.00" value="0.00">
                                     <span class="input-group-text px-1 bg-light small fw-bold">Rs</span>
@@ -1656,7 +1755,20 @@
             });
 
             // Summary Inputs (Discount, Freight, WHT)
+            $('#purchaseTableBody').on('input', '.item-wht-percent', function() {
+                const $row = $(this).closest('tr');
+                recalcRow($row);
+                recalcAll();
+            });
+
             $('#billDiscount, #extraCost, #whtPct, #whtAmount').on('input', function() {
+                if ($(this).is('#whtPct')) {
+                    const globalWhtPct = parseFloat($(this).val()) || 0;
+                    $('#purchaseTableBody tr').each(function() {
+                        $(this).find('.item-wht-percent').val(globalWhtPct);
+                        recalcRow($(this));
+                    });
+                }
                 recalcAll();
             });
 
@@ -1945,6 +2057,15 @@
                     <input type="hidden" name="sales_tax_on_trade[]" class="item-st-trade" value="0.00">
                     @endif
                     <td>
+                        <div class="wht-cell-wrap">
+                            <div class="wht-pct-group">
+                                <input type="number" step="0.01" min="0" max="100" name="item_wht_percent[]" class="form-control item-wht-percent fw-semibold" value="0.10" title="WHT Rate (%)">
+                                <span class="wht-pct-unit">%</span>
+                            </div>
+                            <input type="number" step="0.01" class="form-control text-end input-readonly item-wht-amt fw-bold" name="item_wht_amount[]" value="0.00" readonly tabindex="-1" title="Withholding Tax Amount (Rs.)">
+                        </div>
+                    </td>
+                    <td>
                         <input type="number" step="0.01" class="form-control text-end input-readonly row-total fw-bold text-primary" name="line_total[]" value="0.00" readonly tabindex="-1" title="Total">
                     </td>
                     <td class="text-center align-middle">
@@ -1967,6 +2088,9 @@
                     placeholder: 'Type Product Name or Code...',
                     allowClear: true,
                     width: '100%',
+                    dropdownAutoWidth: true,
+                    dropdownCssClass: 'purchase-product-dropdown',
+                    dropdownParent: $(document.body),
                     ajax: {
                         url: "{{ route('products.ajax.search') }}",
                         dataType: 'json',
@@ -2097,6 +2221,10 @@
                     if (gstRate !== null) {
                         $row.find('.item-gst-percent').val(gstRate.toFixed(2));
                     }
+                    let whtRate = (data.tax_purchase_adv !== undefined && data.tax_purchase_adv !== null && parseFloat(data.tax_purchase_adv) > 0)
+                        ? parseFloat(data.tax_purchase_adv)
+                        : 0.10;
+                    $row.find('.item-wht-percent').val(whtRate.toFixed(2));
 
                     let badgeClass = isThird ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle' : (gstRate === 0 ? 'bg-secondary-subtle text-muted' : (gstRate < 18 ? 'bg-primary-subtle text-primary border-primary-subtle' : 'bg-info-subtle text-info border-info-subtle'));
                     let badgeText = taxCode ? `[${taxCode}] ${taxTitle ? taxTitle.substring(0, 16) : ''}` : (isThird ? '3rd Sched' : (gstRate < 18 && gstRate > 0 ? `Reduced (${gstRate}%)` : 'Standard'));
@@ -2152,16 +2280,16 @@
                 let stockVal = parseFloat(repo.stock_pieces !== undefined ? repo.stock_pieces : repo.stock) || 0;
 
                 return $(`
-                    <div class="d-flex justify-content-between align-items-center py-1">
-                        <div>
-                            <div class="fw-bold text-dark" style="font-size:0.86rem;">
+                    <div class="d-flex justify-content-between align-items-center" style="gap: 12px;">
+                        <div style="min-width: 0; flex: 1;">
+                            <div style="font-size: 0.85rem; font-weight: 700; color: #0F172A; line-height: 1.3;">
                                 ${name}
-                                ${parentName ? `<span class="badge bg-light text-primary border ms-1" style="font-size:0.70rem;">${parentName}</span>` : ''}
+                                ${parentName ? `<span class="badge border ms-1" style="background:#EFF6FF; color:#1D4ED8; border-color:#BFDBFE !important; font-size:0.69rem;">${parentName}</span>` : ''}
                             </div>
-                            <div class="text-muted" style="font-size:0.75rem;">SKU: <span class="font-monospace">${sku}</span> | Unit: ${unit}</div>
+                            <div style="font-size: 0.74rem; color: #64748B; margin-top: 2px;">SKU: <span class="font-monospace">${sku}</span> &bull; Unit: <strong>${unit}</strong></div>
                         </div>
-                        <div class="text-end">
-                            <span class="badge bg-light text-secondary border" style="font-size:0.75rem;">Stock: ${stockVal}</span>
+                        <div style="flex-shrink: 0;">
+                            <span class="badge rounded-pill" style="background: ${stockVal > 0 ? '#DCFCE7' : '#F1F5F9'}; color: ${stockVal > 0 ? '#166534' : '#475569'}; border: 1px solid ${stockVal > 0 ? '#86EFAC' : '#CBD5E1'}; font-size: 0.73rem; padding: 4px 9px;">Stock: ${stockVal}</span>
                         </div>
                     </div>
                 `);
@@ -2246,7 +2374,19 @@
                             }
                         }
                     } else if ($input.hasClass('item-gst-percent')) {
-                        // GST % -> Next Row's Product or Create New Row
+                        if ($row.find('.item-wht-percent').length) {
+                            $row.find('.item-wht-percent').focus().select();
+                        } else {
+                            const $nextRow = $row.next('tr');
+                            if ($nextRow.length) {
+                                $nextRow.find('.product-select2').select2('open');
+                            } else {
+                                const $newRow = addBlankRow();
+                                setTimeout(() => { $newRow.find('.product-select2').select2('open'); }, 50);
+                            }
+                        }
+                    } else if ($input.hasClass('item-wht-percent')) {
+                        // WHT % -> Next Row's Product or Create New Row
                         const $nextRow = $row.next('tr');
                         if ($nextRow.length) {
                             $nextRow.find('.product-select2').select2('open');
@@ -2376,12 +2516,15 @@
 
                 const totalGst = stRetail + stTrade;
                 const lineTotal = valAfterDisc + totalGst;
+                const rowWhtPct = parseFloat($row.find('.item-wht-percent').val()) || 0;
+                const rowWhtAmt = lineTotal * (rowWhtPct / 100);
 
                 $row.find('.item-val-after-disc').val(valAfterDisc.toFixed(2));
                 $row.find('.item-st-retail').val(stRetail.toFixed(2));
                 $row.find('.item-st-trade').val(stTrade.toFixed(2));
                 $row.find('.item-gst-amt').val(totalGst.toFixed(2));
                 $row.find('.item-excl-gst-amt').val(valAfterDisc.toFixed(2));
+                $row.find('.item-wht-amt').val(rowWhtAmt.toFixed(2));
                 $row.find('.row-total').val(lineTotal.toFixed(2));
             }
 
@@ -2394,6 +2537,7 @@
                 let totalStRetail = 0;
                 let totalStTrade = 0;
                 let totalGstAmount = 0;
+                let totalItemWht = 0;
                 let totalQty = 0;
                 let rowCount = 0;
 
@@ -2406,6 +2550,7 @@
                     const rowStRetail = parseFloat($(this).find('.item-st-retail').val()) || 0;
                     const rowStTrade = parseFloat($(this).find('.item-st-trade').val()) || 0;
                     const rowGstAmt = parseFloat($(this).find('.item-gst-amt').val()) || 0;
+                    const rowWhtAmt = parseFloat($(this).find('.item-wht-amt').val()) || 0;
                     const rowQty = parseFloat($(this).find('.main-qty-input').val()) || 0;
 
                     subtotal += rowTotal;
@@ -2416,6 +2561,7 @@
                     totalStRetail += rowStRetail;
                     totalStTrade += rowStTrade;
                     totalGstAmount += rowGstAmt;
+                    totalItemWht += rowWhtAmt;
                     totalQty += rowQty;
                     rowCount++;
                 });
@@ -2448,6 +2594,7 @@
 
                 $('#tGstAmount').text(totalGstAmount.toFixed(2));
                 $('#totalGstInput').val(totalGstAmount.toFixed(2));
+                $('#tWhtAmount').text(totalItemWht.toFixed(2));
 
                 let orderDiscount = parseFloat($('#billDiscount').val()) || 0;
                 let billDiscPct = parseFloat($('#billDiscountPct').val()) || 0;
@@ -2468,21 +2615,21 @@
                 const totalBeforeWht = totalValAfterDisc + totalGstAmount;
                 $('#tTotalBeforeWht').text(totalBeforeWht.toFixed(2));
 
-                // WHT (Withholding Tax) Calculation based on totalBeforeWht
+                // WHT (Withholding Tax) synced with per-item WHT column
                 let whtPct = parseFloat($('#whtPct').val()) || 0;
                 let whtAmount = parseFloat($('#whtAmount').val()) || 0;
 
                 if ($(document.activeElement).is('#whtPct')) {
-                    whtAmount = totalBeforeWht > 0 ? (totalBeforeWht * whtPct) / 100 : 0;
+                    whtAmount = totalItemWht;
                     $('#whtAmount').val(whtAmount.toFixed(2));
                 } else if ($(document.activeElement).is('#whtAmount')) {
                     whtPct = totalBeforeWht > 0 ? (whtAmount / totalBeforeWht) * 100 : 0;
                     $('#whtPct').val(whtPct.toFixed(2));
                 } else {
-                    if (whtPct > 0) {
-                        whtAmount = (totalBeforeWht * whtPct) / 100;
-                        $('#whtAmount').val(whtAmount.toFixed(2));
-                    }
+                    whtAmount = totalItemWht;
+                    whtPct = totalBeforeWht > 0 ? (whtAmount / totalBeforeWht) * 100 : (parseFloat($('.item-wht-percent').first().val()) || 0.1);
+                    $('#whtAmount').val(whtAmount.toFixed(2));
+                    $('#whtPct').val(whtPct.toFixed(2));
                 }
 
                 const net = Math.max(0, totalBeforeWht + whtAmount + extraCost - orderDiscount);

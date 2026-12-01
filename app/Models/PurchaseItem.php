@@ -28,6 +28,8 @@ class PurchaseItem extends Model
         'sales_tax_on_retail'  => 'decimal:2',
         'sales_tax_on_trade'   => 'decimal:2',
         'exclusive_gst_amount' => 'decimal:2',
+        'wht_percent'          => 'decimal:2',
+        'wht_amount'           => 'decimal:2',
         'line_total'           => 'decimal:2',
         'is_third_schedule'    => 'boolean',
         'serials'              => 'array',

@@ -921,6 +921,7 @@ class PurchaseController extends Controller
             $itemDiscs = $request->item_discount ?? ($validated['item_discount'] ?? []);
             $itemDiscPercents = $request->item_discount_percent ?? [];
             $gstPercents = $request->gst_percent ?? [];
+            $itemWhtPercents = $request->item_wht_percent ?? [];
             $retailPrices = $request->retail_price ?? [];
             $isThirdSchedules = $request->is_third_schedule ?? [];
             $totalRetailValue = 0;
@@ -930,6 +931,7 @@ class PurchaseController extends Controller
             $totalSalesTaxOnTrade = 0;
             $totalExclusiveGst = 0;
             $totalGst = 0;
+            $totalItemWht = 0;
 
             $aggTotalItemDisc = 0;
             $aggTotalOurDisc = 0;
@@ -1047,6 +1049,8 @@ class PurchaseController extends Controller
 
                 $exclusiveGstAmount = $valueAfterDiscount;
                 $lineTotal = round($valueAfterDiscount + $gstAmount, 2);
+                $rowWhtPct = isset($itemWhtPercents[$i]) && is_numeric($itemWhtPercents[$i]) ? (float) $itemWhtPercents[$i] : 0.1;
+                $rowWhtAmt = round($lineTotal * ($rowWhtPct / 100), 2);
 
                 // Snapshots
                 $bQty = (float) ($boxesQtys[$i] ?? 0);
@@ -1168,6 +1172,8 @@ class PurchaseController extends Controller
                     'sales_tax_on_retail' => $stRetail,
                     'sales_tax_on_trade' => $stTrade,
                     'exclusive_gst_amount' => $exclusiveGstAmount,
+                    'wht_percent' => $rowWhtPct,
+                    'wht_amount' => $rowWhtAmt,
                     'qty' => $qty,
                     'line_total' => $lineTotal, // Fixed logic
                     'color' => $request->color[$i] ?? null, // Save variant details
@@ -1190,6 +1196,7 @@ class PurchaseController extends Controller
                 $totalSalesTaxOnTrade += $stTrade;
                 $totalExclusiveGst += $exclusiveGstAmount;
                 $totalGst += $gstAmount;
+                $totalItemWht += $rowWhtAmt;
             }
 
             // Calculate effective percentages for aggregated heads
@@ -1211,8 +1218,13 @@ class PurchaseController extends Controller
             // totals
             $discount = (float) ($request->discount ?? 0);
             $extraCost = (float) ($request->extra_cost ?? $request->freight ?? 0);
-            $whtPercent = (float) ($request->wht_percent ?? 0);
-            $whtAmount = (float) ($request->wht_amount ?? 0);
+            $whtAmount = $request->filled('wht_amount') ? (float) $request->wht_amount : round($totalItemWht, 2);
+            if ($whtAmount <= 0 && $totalItemWht > 0 && !$request->filled('wht_amount')) {
+                $whtAmount = round($totalItemWht, 2);
+            }
+            $whtPercent = $request->filled('wht_percent')
+                ? (float) $request->wht_percent
+                : ($subtotal > 0 ? round(($whtAmount / $subtotal) * 100, 2) : 0.0);
             $netAmount = ($subtotal - $discount) + $extraCost + $whtAmount;
 
             $finalCompanyDiscAmt = $discount > 0 ? $discount : $aggTotalItemDisc;
@@ -1838,6 +1850,7 @@ class PurchaseController extends Controller
             $itemDiscs = $request->item_discount ?? ($validated['item_discount'] ?? []);
             $itemDiscPercents = $request->item_discount_percent ?? [];
             $gstPercents = $request->gst_percent ?? [];
+            $itemWhtPercents = $request->item_wht_percent ?? [];
             $retailPrices = $request->retail_price ?? [];
             $isThirdSchedules = $request->is_third_schedule ?? [];
             $totalRetailValue = 0;
@@ -1847,6 +1860,7 @@ class PurchaseController extends Controller
             $totalSalesTaxOnTrade = 0;
             $totalExclusiveGst = 0;
             $totalGst = 0;
+            $totalItemWht = 0;
 
             $aggTotalItemDisc = 0;
             $aggTotalOurDisc = 0;
@@ -1976,6 +1990,8 @@ class PurchaseController extends Controller
 
                 $exclusiveGstAmount = $valueAfterDiscount;
                 $lineTotal = round($valueAfterDiscount + $gstAmount, 2);
+                $rowWhtPct = isset($itemWhtPercents[$i]) && is_numeric($itemWhtPercents[$i]) ? (float) $itemWhtPercents[$i] : 0.1;
+                $rowWhtAmt = round($lineTotal * ($rowWhtPct / 100), 2);
 
                 if ($isPiece) {
                     $baseQty = $qty;
@@ -2107,6 +2123,8 @@ class PurchaseController extends Controller
                     'sales_tax_on_retail' => $stRetail,
                     'sales_tax_on_trade' => $stTrade,
                     'exclusive_gst_amount' => $exclusiveGstAmount,
+                    'wht_percent' => $rowWhtPct,
+                    'wht_amount' => $rowWhtAmt,
                     'qty' => $qty,
                     'line_total' => $lineTotal,
                     'color' => $colors[$i] ?? null,
@@ -2129,6 +2147,7 @@ class PurchaseController extends Controller
                 $totalSalesTaxOnTrade += $stTrade;
                 $totalExclusiveGst += $exclusiveGstAmount;
                 $totalGst += $gstAmount;
+                $totalItemWht += $rowWhtAmt;
                 $newMap[$pid] = ($newMap[$pid] ?? 0) + $baseQty;
             }
 
@@ -2151,8 +2170,13 @@ class PurchaseController extends Controller
             // Totals calculation
             $discount = (float) ($request->discount ?? 0);
             $extraCost = (float) ($request->extra_cost ?? $request->freight ?? 0);
-            $whtPercent = (float) ($request->wht_percent ?? 0);
-            $whtAmount = (float) ($request->wht_amount ?? 0);
+            $whtAmount = $request->filled('wht_amount') ? (float) $request->wht_amount : round($totalItemWht, 2);
+            if ($whtAmount <= 0 && $totalItemWht > 0 && !$request->filled('wht_amount')) {
+                $whtAmount = round($totalItemWht, 2);
+            }
+            $whtPercent = $request->filled('wht_percent')
+                ? (float) $request->wht_percent
+                : ($subtotal > 0 ? round(($whtAmount / $subtotal) * 100, 2) : 0.0);
             $netAmount = ($subtotal - $discount) + $extraCost + $whtAmount;
 
             $finalCompanyDiscAmt = $discount > 0 ? $discount : $aggTotalItemDisc;
