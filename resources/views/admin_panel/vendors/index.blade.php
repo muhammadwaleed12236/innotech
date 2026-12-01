@@ -8,50 +8,28 @@
     .vendor-page {
         font-family: 'Inter', system-ui, -apple-system, sans-serif;
         color: #1e293b;
-        padding-bottom: 50px;
+        padding-bottom: 45px;
     }
 
-    /* ── Header Card ─────────────────────────────────────────── */
+    /* ── Compact ERP Header Bar ──────────────────────────────── */
     .vendor-header {
-        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+        background: #ffffff;
         border: 1px solid #e2e8f0;
         border-left: 4px solid #4f46e5;
-        padding: 20px 26px;
-        border-radius: 14px;
-        margin-bottom: 20px;
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+        padding: 13px 20px;
+        border-radius: 12px;
+        margin-bottom: 14px;
+        box-shadow: 0 1px 6px rgba(15, 23, 42, 0.03);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 16px;
+        gap: 12px;
     }
-    .vendor-eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 6px;
-    }
-    .vendor-eyebrow-badge {
-        background: #eef2ff;
-        color: #4338ca;
-        border: 1px solid #c7d2fe;
-        font-size: 0.72rem;
-        font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 6px;
-        letter-spacing: 0.03em;
-        text-transform: uppercase;
-    }
-    .vendor-title {
-        font-weight: 800;
-        font-size: 1.4rem;
-        color: #0f172a;
-        margin: 0 0 3px 0;
-        letter-spacing: -0.02em;
+    .vendor-title-group {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 11px;
     }
     .vendor-title-icon {
         width: 34px;
@@ -62,18 +40,28 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.95rem;
-        box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25);
+        font-size: 0.9rem;
+        box-shadow: 0 3px 8px rgba(79, 70, 229, 0.25);
+        flex-shrink: 0;
     }
-    .vendor-sub {
-        font-size: 0.84rem;
+    .vendor-title {
+        font-weight: 800;
+        font-size: 1.15rem;
+        color: #0f172a;
+        margin: 0;
+        letter-spacing: -0.015em;
+        line-height: 1.2;
+    }
+    .vendor-sub-inline {
+        font-size: 0.78rem;
         color: #64748b;
+        margin-top: 1px;
     }
 
     /* Action Buttons Hub */
     .vendor-action-hub {
         display: flex;
-        gap: 9px;
+        gap: 8px;
         flex-wrap: wrap;
         align-items: center;
     }
@@ -81,41 +69,38 @@
         background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%);
         color: #ffffff !important;
         border: none;
-        height: 39px;
-        padding: 0 18px;
-        font-size: 0.85rem;
+        height: 36px;
+        padding: 0 16px;
+        font-size: 0.83rem;
         font-weight: 600;
-        border-radius: 9px;
-        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
-        transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+        border-radius: 8px;
+        box-shadow: 0 3px 10px rgba(79, 70, 229, 0.26);
+        transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         cursor: pointer;
         text-decoration: none !important;
     }
     .btn-vendor-primary:hover {
         transform: translateY(-1px);
-        box-shadow: 0 6px 18px rgba(79, 70, 229, 0.38);
+        box-shadow: 0 5px 14px rgba(79, 70, 229, 0.36);
     }
-    .btn-vendor-primary:active {
-        transform: scale(0.96);
-    }
+    .btn-vendor-primary:active { transform: scale(0.96); }
     .btn-vendor-sub {
         background: #ffffff;
         color: #334155 !important;
         border: 1px solid #cbd5e1;
-        height: 39px;
-        padding: 0 14px;
-        font-size: 0.83rem;
+        height: 36px;
+        padding: 0 13px;
+        font-size: 0.82rem;
         font-weight: 600;
-        border-radius: 9px;
+        border-radius: 8px;
         transition: all 0.15s ease;
         display: inline-flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
         text-decoration: none !important;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
     }
     .btn-vendor-sub:hover {
         background: #f8fafc;
@@ -124,23 +109,23 @@
         transform: translateY(-1px);
     }
 
-    /* ── KPI Stat Cards ──────────────────────────────────────── */
+    /* ── Compact KPI Stat Strip ──────────────────────────────── */
     .vendor-stats-grid {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 18px;
+        gap: 12px;
+        margin-bottom: 14px;
     }
     .vendor-stat-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 13px;
-        padding: 16px 18px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.02);
+        border-radius: 11px;
+        padding: 12px 15px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.02);
         display: flex;
         align-items: center;
-        gap: 14px;
-        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        gap: 12px;
+        transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
         position: relative;
         overflow: hidden;
     }
@@ -148,26 +133,25 @@
         content: '';
         position: absolute;
         top: 0; left: 0; right: 0;
-        height: 3px;
-        opacity: 0.85;
+        height: 2.5px;
     }
     .vendor-stat-card.accent-primary::before { background: linear-gradient(90deg, #4f46e5, #818cf8); }
     .vendor-stat-card.accent-success::before { background: linear-gradient(90deg, #059669, #34d399); }
     .vendor-stat-card.accent-info::before    { background: linear-gradient(90deg, #0284c7, #38bdf8); }
     .vendor-stat-card.accent-warning::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
     .vendor-stat-card:hover {
-        transform: translateY(-2px);
+        transform: translateY(-1px);
         border-color: #cbd5e1;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.05);
     }
     .vendor-stat-icon {
-        width: 46px;
-        height: 46px;
-        border-radius: 11px;
+        width: 40px;
+        height: 40px;
+        border-radius: 9px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.15rem;
+        font-size: 1rem;
         flex-shrink: 0;
     }
     .vendor-stat-icon.primary { background: #eef2ff; color: #4f46e5; }
@@ -176,38 +160,37 @@
     .vendor-stat-icon.warning { background: #fef3c7; color: #d97706; }
     .vendor-stat-val {
         font-weight: 800;
-        font-size: 1.28rem;
+        font-size: 1.15rem;
         color: #0f172a;
         line-height: 1.2;
         font-variant-numeric: tabular-nums;
     }
     .vendor-stat-lbl {
-        font-size: 0.78rem;
+        font-size: 0.74rem;
         color: #64748b;
         font-weight: 600;
-        margin-top: 2px;
     }
 
-    /* ── Filter Bar ──────────────────────────────────────────── */
+    /* ── Live AJAX Filter Bar ────────────────────────────────── */
     .vendor-filter-bar {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 13px;
-        padding: 13px 16px;
-        margin-bottom: 18px;
-        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03);
+        border-radius: 12px;
+        padding: 11px 14px;
+        margin-bottom: 14px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.025);
     }
     .v-filter-form {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 10px;
+        gap: 9px;
     }
     .v-filter-search {
-        flex: 1 1 230px;
+        flex: 1 1 240px;
         position: relative;
     }
-    .v-filter-search i {
+    .v-filter-search .v-search-ico {
         position: absolute;
         left: 12px;
         top: 50%;
@@ -216,21 +199,24 @@
         font-size: 13px;
         pointer-events: none;
     }
+    .v-filter-search .v-search-spinner {
+        position: absolute;
+        right: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #4f46e5;
+        font-size: 13px;
+        display: none;
+    }
     .v-filter-select {
         flex: 0 1 155px;
-        min-width: 135px;
-    }
-    .v-filter-actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-shrink: 0;
+        min-width: 132px;
     }
     .v-ctrl {
-        height: 38px !important;
+        height: 36px !important;
         border-radius: 8px !important;
         border: 1px solid #cbd5e1 !important;
-        font-size: 0.84rem !important;
+        font-size: 0.83rem !important;
         color: #1e293b !important;
         background-color: #ffffff !important;
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -240,24 +226,83 @@
         box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
         outline: none;
     }
+    .v-reset-btn {
+        height: 36px;
+        width: 36px;
+        border-radius: 8px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #475569;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        flex-shrink: 0;
+    }
+    .v-reset-btn:hover {
+        background: #eef2ff;
+        border-color: #a5b4fc;
+        color: #4f46e5;
+    }
 
-    /* ── Main Directory Card & Table ─────────────────────────── */
+    /* ── Unified ERP Table Card (No Redundant Headers) ───────── */
     .vendor-card {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+        border-radius: 12px;
+        box-shadow: 0 2px 12px rgba(15, 23, 42, 0.035);
         overflow: hidden;
     }
-    .vendor-card-header {
-        padding: 15px 22px;
-        border-bottom: 1px solid #e2e8f0;
-        background: #ffffff;
+    .vendor-table-wrap {
+        padding: 12px 16px 14px 16px;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        transition: opacity 0.15s ease;
+    }
+    .vendor-table-wrap.is-loading {
+        opacity: 0.55;
+        pointer-events: none;
+    }
+
+    /* Unified Top Toolbar Row inside DataTable (10/15 entries + Showing X records) */
+    .v-dt-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 10px;
+        margin-bottom: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #f1f5f9;
+    }
+    .vendor-table-wrap .dataTables_wrapper .dataTables_length {
+        margin: 0 !important;
+    }
+    .vendor-table-wrap .dataTables_wrapper .dataTables_length label {
+        margin: 0 !important;
+        font-size: 0.82rem;
+        color: #475569;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    /* Fix overlap between "10"/"15" text and native select chevron */
+    .vendor-table-wrap .dataTables_wrapper .dataTables_length select {
+        min-width: 72px !important;
+        width: auto !important;
+        height: 32px !important;
+        line-height: 1.2 !important;
+        padding: 3px 26px 3px 10px !important;
+        border-radius: 7px !important;
+        border: 1px solid #cbd5e1 !important;
+        background-color: #f8fafc !important;
+        color: #0f172a !important;
+        font-weight: 600 !important;
+        font-size: 0.82rem !important;
+        margin: 0 !important;
+        cursor: pointer;
     }
     .vendor-count-pill {
         background: #f1f5f9;
@@ -265,15 +310,42 @@
         border: 1px solid #e2e8f0;
         font-size: 0.78rem;
         font-weight: 600;
-        padding: 4px 11px;
+        padding: 4px 12px;
         border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .v-dt-bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+    }
+    .vendor-table-wrap .dataTables_wrapper .dataTables_info {
+        font-size: 0.8rem;
+        color: #64748b;
+        padding-top: 0 !important;
+    }
+    .vendor-table-wrap .dataTables_wrapper .dataTables_paginate .pagination {
+        margin: 0 !important;
+    }
+    .vendor-table-wrap .page-item.active .page-link {
+        background-color: #4f46e5;
+        border-color: #4f46e5;
+        color: #fff;
+    }
+    .vendor-table-wrap .page-link {
+        color: #334155;
+        border-radius: 6px;
+        margin: 0 2px;
+        font-size: 0.8rem;
+        padding: 5px 10px;
     }
 
-    .vendor-table-wrap {
-        padding: 14px 18px 18px 18px;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-    }
+    /* Crisp Single-Line ERP Table */
     .datanew {
         width: 100% !important;
         margin-bottom: 0 !important;
@@ -289,19 +361,23 @@
         letter-spacing: 0.05em;
         border-top: 1px solid #e2e8f0 !important;
         border-bottom: 1.5px solid #e2e8f0 !important;
-        padding: 12px 14px !important;
+        padding: 10px 12px !important;
         white-space: nowrap;
         vertical-align: middle !important;
     }
     .datanew thead th:first-child { border-top-left-radius: 8px; }
     .datanew thead th:last-child  { border-top-right-radius: 8px; }
     .datanew tbody td {
-        padding: 12px 14px !important;
+        padding: 9px 12px !important;
         vertical-align: middle !important;
-        font-size: 0.85rem;
+        font-size: 0.84rem;
         border-bottom: 1px solid #f1f5f9 !important;
         color: #1e293b;
-        transition: background-color 0.2s ease;
+        white-space: nowrap;
+        transition: background-color 0.16s ease;
+    }
+    .datanew tbody tr.vendor-clickable-row {
+        cursor: pointer;
     }
     .datanew tbody tr:hover td {
         background-color: #f8fafc;
@@ -315,118 +391,87 @@
         100% { background-color: transparent; }
     }
 
-    /* DataTables Polish */
-    .vendor-table-wrap .dataTables_wrapper .dataTables_filter input {
-        height: 34px;
-        border-radius: 8px;
-        border: 1px solid #cbd5e1;
-        padding: 4px 12px;
-        font-size: 0.83rem;
-        margin-left: 8px;
-        outline: none;
-    }
-    .vendor-table-wrap .dataTables_wrapper .dataTables_filter input:focus {
-        border-color: #4f46e5;
-        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
-    }
-    .vendor-table-wrap .dataTables_wrapper .dataTables_length select {
-        height: 32px;
-        border-radius: 7px;
-        border: 1px solid #cbd5e1;
-        padding: 2px 8px;
-        font-size: 0.82rem;
-        margin: 0 5px;
-    }
-    .vendor-table-wrap .dataTables_wrapper .dataTables_info {
-        font-size: 0.8rem;
-        color: #64748b;
-        padding-top: 10px;
-    }
-    .vendor-table-wrap .dataTables_wrapper .dataTables_paginate .pagination {
-        margin-top: 6px;
-    }
-    .vendor-table-wrap .page-item.active .page-link {
-        background-color: #4f46e5;
-        border-color: #4f46e5;
-        color: #fff;
-    }
-    .vendor-table-wrap .page-link {
-        color: #334155;
-        border-radius: 6px;
-        margin: 0 2px;
-        font-size: 0.82rem;
-    }
-
-    /* Avatar & Pills (BS4-safe explicit classes) */
-    .vendor-identity {
-        display: flex;
+    .vendor-identity-inline {
+        display: inline-flex;
         align-items: center;
-        gap: 11px;
+        gap: 9px;
+        max-width: 280px;
     }
-    .vendor-avatar {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
+    .vendor-avatar-sm {
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
         background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
         color: #4338ca;
         font-weight: 800;
-        font-size: 0.92rem;
-        display: flex;
+        font-size: 0.78rem;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
         flex-shrink: 0;
         border: 1px solid #c7d2fe;
     }
+    .vendor-name-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.85rem;
+    }
+    .v-phone-inline, .v-city-inline {
+        font-size: 0.83rem;
+        color: #334155;
+        font-weight: 500;
+    }
+
     .v-pill {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 2px 8px;
-        border-radius: 6px;
-        font-size: 0.7rem;
+        padding: 2px 7px;
+        border-radius: 5px;
+        font-size: 0.69rem;
         font-weight: 600;
-        line-height: 1.4;
+        line-height: 1.35;
         white-space: nowrap;
     }
     .v-pill-both   { background: #eef2ff; color: #4338ca; border: 1px solid #c7d2fe; }
     .v-pill-vendor { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; }
-    .v-pill-phone  { background: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; font-size: 0.76rem; padding: 3px 9px; text-decoration: none !important; }
-    .v-pill-phone:hover { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
-    .v-pill-cnic   { background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; font-family: ui-monospace, monospace; }
-    .v-pill-ntn    { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
-    .v-pill-strn   { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
-    .v-pill-prov   { background: #f5f3ff; color: #5b21b6; border: 1px solid #ddd6fe; font-size: 0.75rem; padding: 3px 9px; }
+    .v-pill-prov   { background: #f5f3ff; color: #5b21b6; border: 1px solid #ddd6fe; font-size: 0.74rem; padding: 2px 8px; }
 
     /* ── Action Buttons + Click Animations ───────────────────── */
     .vendor-row-actions {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         justify-content: flex-end;
     }
     .vendor-row-actions .btn-action {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        border-radius: 8px;
+        border-radius: 7px;
         border: 1px solid #e2e8f0;
         background: #ffffff;
         color: #475569;
-        font-size: 0.84rem;
+        font-size: 0.8rem;
         transition: all 0.14s cubic-bezier(0.16, 1, 0.3, 1);
         text-decoration: none !important;
         cursor: pointer;
-        position: relative;
     }
     .vendor-row-actions .btn-action:hover {
         transform: translateY(-1px);
-        box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
     }
     .vendor-row-actions .btn-action:active,
     .vendor-mcard-actions .edit-btn:active {
         transform: scale(0.9) !important;
+    }
+    .vendor-row-actions .btn-action.btn-view:hover {
+        background: #eff6ff;
+        color: #2563eb;
+        border-color: #bfdbfe;
     }
     .vendor-row-actions .btn-action.btn-ledger:hover {
         background: #eef2ff;
@@ -444,12 +489,10 @@
         border-color: #fca5a5;
     }
 
-    /* Animated click pulse on Edit button */
     .btn-edit.is-clicked {
         background: #10b981 !important;
         color: #ffffff !important;
         border-color: #059669 !important;
-        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55) !important;
         animation: editBtnRipple 0.55s ease-out;
     }
     @keyframes editBtnRipple {
@@ -458,27 +501,38 @@
         100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
     }
 
-    /* ── Modal Styling & Snappy Open Animation ───────────────── */
-    #vendorModal .modal-dialog {
+    /* ── Modals (Add/Edit + Details View) ────────────────────── */
+    #vendorModal .modal-dialog,
+    #vendorDetailsModal .modal-dialog {
         transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.18s ease !important;
         transform: translateY(18px) scale(0.97);
     }
-    #vendorModal.show .modal-dialog {
+    #vendorModal.show .modal-dialog,
+    #vendorDetailsModal.show .modal-dialog {
         transform: translateY(0) scale(1);
     }
     .v-modal-content {
         border: none;
-        border-radius: 16px;
+        border-radius: 14px;
         overflow: hidden;
         box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
     }
     .v-modal-header {
         background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
-        padding: 16px 24px;
+        padding: 15px 22px;
         border-bottom: 1px solid #e2e8f0;
         display: flex;
         align-items: center;
         justify-content: space-between;
+    }
+    .v-modal-header-dark {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        padding: 16px 22px;
+        border-bottom: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #ffffff;
     }
     .v-modal-title-wrap {
         display: flex;
@@ -486,15 +540,15 @@
         gap: 10px;
     }
     .v-modal-icon {
-        width: 36px;
-        height: 36px;
-        border-radius: 10px;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
         background: #eef2ff;
         color: #4f46e5;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 0.95rem;
+        font-size: 0.9rem;
     }
     .v-sync-badge {
         display: none;
@@ -517,21 +571,44 @@
         border-color: #a7f3d0;
     }
 
-    /* Form Grid & Inputs inside Modal (BS4-safe gutters) */
+    /* Details Modal Grid */
+    .v-detail-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 14px;
+        height: 100%;
+    }
+    .v-detail-lbl {
+        font-size: 0.69rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #64748b;
+        margin-bottom: 3px;
+    }
+    .v-detail-val {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: #0f172a;
+        word-break: break-word;
+    }
+
+    /* Form Grid inside Add/Edit Modal */
     .v-modal-body {
-        padding: 20px 24px 22px 24px;
+        padding: 18px 22px 20px 22px;
         max-height: 78vh;
         overflow-y: auto;
         background: #ffffff;
     }
     .modal-section-title {
-        font-size: 0.74rem;
+        font-size: 0.73rem;
         font-weight: 800;
         text-transform: uppercase;
         letter-spacing: 0.06em;
         color: #475569;
-        margin: 4px 0 12px 0;
-        padding-bottom: 7px;
+        margin: 4px 0 11px 0;
+        padding-bottom: 6px;
         border-bottom: 1px dashed #e2e8f0;
         display: flex;
         align-items: center;
@@ -552,7 +629,7 @@
     .v-form-row {
         margin-left: -8px;
         margin-right: -8px;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
     }
     .v-form-row > [class*="col-"] {
         padding-left: 8px;
@@ -562,16 +639,16 @@
     .v-label {
         font-weight: 600;
         color: #1e293b;
-        font-size: 0.8rem;
-        margin-bottom: 5px;
+        font-size: 0.79rem;
+        margin-bottom: 4px;
         display: block;
     }
     .v-input {
-        height: 40px !important;
-        border-radius: 9px !important;
+        height: 39px !important;
+        border-radius: 8px !important;
         border: 1.5px solid #cbd5e1 !important;
-        padding: 7px 12px !important;
-        font-size: 0.87rem !important;
+        padding: 6px 11px !important;
+        font-size: 0.86rem !important;
         color: #0f172a !important;
         transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
@@ -580,10 +657,10 @@
         box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
     }
     .v-textarea {
-        border-radius: 9px !important;
+        border-radius: 8px !important;
         border: 1.5px solid #cbd5e1 !important;
-        padding: 9px 12px !important;
-        font-size: 0.87rem !important;
+        padding: 8px 11px !important;
+        font-size: 0.86rem !important;
         color: #0f172a !important;
     }
     .v-textarea:focus {
@@ -595,9 +672,9 @@
         border-bottom-right-radius: 0 !important;
     }
     .v-quick-btn {
-        height: 40px;
-        border-top-right-radius: 9px !important;
-        border-bottom-right-radius: 9px !important;
+        height: 39px;
+        border-top-right-radius: 8px !important;
+        border-bottom-right-radius: 8px !important;
         border: 1.5px solid #cbd5e1;
         border-left: none;
         padding: 0 11px;
@@ -612,27 +689,28 @@
     }
     .v-modal-footer {
         background: #f8fafc;
-        padding: 14px 24px;
+        padding: 13px 22px;
         border-top: 1px solid #e2e8f0;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 10px;
     }
 
     /* Mobile Cards View (< 768px) */
     .mobile-vendor-cards {
         display: none;
-        padding: 14px;
+        padding: 12px;
         flex-direction: column;
-        gap: 12px;
+        gap: 10px;
     }
     .vendor-mcard {
         background: #ffffff;
         border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 15px;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
-        transition: background-color 0.25s ease;
+        border-radius: 11px;
+        padding: 14px;
+        box-shadow: 0 1px 6px rgba(15, 23, 42, 0.03);
+        cursor: pointer;
     }
     .vendor-mcard.vendor-row-pulse {
         animation: rowFlash 0.85s ease;
@@ -641,27 +719,27 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        margin-bottom: 10px;
+        margin-bottom: 8px;
     }
     .vendor-mcard-title {
         font-weight: 700;
-        font-size: 0.96rem;
+        font-size: 0.94rem;
         color: #0f172a;
     }
     .vendor-mcard-details {
         display: flex;
         flex-direction: column;
-        gap: 6px;
-        font-size: 0.83rem;
+        gap: 4px;
+        font-size: 0.82rem;
         color: #475569;
-        padding: 8px 0;
+        padding: 6px 0;
     }
     .vendor-mcard-actions {
         display: grid;
         grid-template-columns: 1fr 1fr 1fr;
         gap: 8px;
-        margin-top: 10px;
-        padding-top: 10px;
+        margin-top: 8px;
+        padding-top: 8px;
         border-top: 1px dashed #e2e8f0;
     }
 
@@ -675,7 +753,7 @@
     }
     @media (max-width: 768px) {
         .vendor-header {
-            padding: 16px;
+            padding: 14px;
         }
         .vendor-action-hub {
             width: 100%;
@@ -686,9 +764,8 @@
         .btn-vendor-primary, .btn-vendor-sub {
             width: 100%;
             justify-content: center;
-            height: 40px;
+            height: 38px;
             font-size: 0.8rem;
-            padding: 0 8px;
         }
         .vendor-table-wrap {
             display: none !important;
@@ -701,18 +778,14 @@
 
 <div class="vendor-page container-fluid px-3 px-md-4 pt-3">
 
-    {{-- Header Row --}}
+    {{-- Compact Header Row --}}
     <div class="vendor-header">
-        <div>
-            <div class="vendor-eyebrow">
-                <span class="vendor-eyebrow-badge">ERP Payables</span>
-                <span class="text-muted small">&bull; Supplier Directory</span>
+        <div class="vendor-title-group">
+            <span class="vendor-title-icon"><i class="fas fa-truck"></i></span>
+            <div>
+                <h4 class="vendor-title">Vendor Management</h4>
+                <div class="vendor-sub-inline">Suppliers, provinces &amp; locations, balances and ledgers</div>
             </div>
-            <h3 class="vendor-title">
-                <span class="vendor-title-icon"><i class="fas fa-truck"></i></span>
-                <span>Vendor Management</span>
-            </h3>
-            <div class="vendor-sub">Central supplier database, provinces &amp; locations, opening balances, and journal ledgers</div>
         </div>
         <div class="vendor-action-hub">
             @can('vendors.create')
@@ -722,12 +795,6 @@
             @endcan
             <a href="{{ url('vendors-ledger') }}" class="btn-vendor-sub" title="View Combined Ledger">
                 <i class="fas fa-book text-primary"></i> Ledgers
-            </a>
-            <a href="{{ route('vendor.payments') }}" class="btn-vendor-sub" title="Record or View Payments">
-                <i class="fas fa-money-check-alt text-success"></i> Payments
-            </a>
-            <a href="{{ url('vendor/bilties') }}" class="btn-vendor-sub" title="Logistics &amp; Bilties">
-                <i class="fas fa-shipping-fast text-info"></i> Bilties
             </a>
         </div>
     </div>
@@ -764,19 +831,21 @@
         </div>
     </div>
 
-    {{-- Location & Keyword Filter Bar --}}
+    {{-- Live AJAX Search & Filter Bar --}}
     <div class="vendor-filter-bar">
-        <form method="GET" action="{{ route('vendors.index') }}" class="v-filter-form">
+        <form method="GET" action="{{ route('vendors.index') }}" id="vendorFilterForm" class="v-filter-form" onsubmit="return false;">
             <div class="v-filter-search">
-                <i class="fas fa-search"></i>
-                <input type="text" name="search" class="form-control v-ctrl"
-                    placeholder="Search vendor name, phone, email, address..."
+                <i class="fas fa-search v-search-ico"></i>
+                <input type="text" name="search" id="vend_search_input" class="form-control v-ctrl"
+                    placeholder="Type to live search name, phone, province, city, NTN..."
                     value="{{ request('search') }}"
-                    style="padding-left: 34px !important;">
+                    autocomplete="off"
+                    style="padding-left: 34px !important; padding-right: 32px !important;">
+                <i class="fas fa-spinner fa-spin v-search-spinner" id="vendSearchSpinner"></i>
             </div>
 
             <div class="v-filter-select">
-                <select name="party_type" class="form-control v-ctrl">
+                <select name="party_type" id="vend_filter_party_type" class="form-control v-ctrl">
                     <option value="">All Roles</option>
                     <option value="vendor" {{ request('party_type') == 'vendor' ? 'selected' : '' }}>Vendor Only</option>
                     <option value="both" {{ request('party_type') == 'both' ? 'selected' : '' }}>Both (Cust &amp; Vend)</option>
@@ -810,295 +879,173 @@
                 </select>
             </div>
 
-            <div class="v-filter-actions">
-                <button type="submit" class="btn btn-primary btn-sm px-3 font-weight-bold" style="height: 38px; border-radius: 8px; background: #4f46e5; border-color: #4f46e5;">
-                    <i class="fas fa-search mr-1"></i> Search
-                </button>
-                <a href="{{ route('vendors.index') }}" class="btn btn-light border btn-sm px-3 text-secondary" title="Reset Filters" style="height: 38px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;">
-                    <i class="fas fa-undo"></i>
-                </a>
-            </div>
+            <button type="button" id="btnResetVendorFilters" class="v-reset-btn" title="Reset All Filters">
+                <i class="fas fa-undo"></i>
+            </button>
         </form>
     </div>
 
-    {{-- Main Content Card --}}
+    {{-- Main Content Card (Clean Single-Line ERP Table, No Extra Directory Header) --}}
     <div class="vendor-card">
-        <div class="vendor-card-header">
-            <div class="font-weight-bold text-dark" style="font-size: 1rem;">
-                <i class="fas fa-list mr-2 text-primary"></i>Vendor Directory
-            </div>
-            <div class="vendor-count-pill">Showing <strong>{{ count($vendors) }}</strong> records</div>
-        </div>
-
         @if (session()->has('success'))
-            <div class="alert alert-success d-flex align-items-center mx-4 mt-3 mb-0" style="border-radius: 10px; gap: 8px;">
+            <div class="alert alert-success d-flex align-items-center mx-3 mt-3 mb-0" style="border-radius: 9px; gap: 8px;">
                 <i class="fas fa-check-circle"></i>
                 <span>{{ session('success') }}</span>
             </div>
         @endif
 
         @if (isset($errors) && $errors->any())
-            <div class="alert alert-danger mx-4 mt-3 mb-0" style="border-radius: 10px;">
+            <div class="alert alert-danger mx-3 mt-3 mb-0" style="border-radius: 9px;">
                 <i class="fas fa-exclamation-triangle mr-1"></i> {{ $errors->first() }}
             </div>
         @endif
 
         {{-- Desktop Table View --}}
-        <div class="vendor-table-wrap">
-            <table class="table table-hover datanew">
+        <div class="vendor-table-wrap" id="vendorTableWrap">
+            {{-- Fallback count bar when 0 rows (hidden once DataTables injects v-dt-count) --}}
+            <div class="d-flex align-items-center justify-content-end mb-2" id="vendorEmptyCountBar" style="{{ count($vendors) > 0 ? 'display:none !important;' : '' }}">
+                <span class="vendor-count-pill">Showing <strong id="vendorTotalCountFallback">{{ count($vendors) }}</strong> records</span>
+            </div>
+
+            <table class="table table-hover datanew" id="vendorsTable">
                 <thead>
                     <tr>
-                        <th class="text-center" style="width: 48px;">#</th>
-                        <th class="text-left">Vendor / Company</th>
-                        <th class="text-left">Contact</th>
-                        <th class="text-left">Tax Identifiers</th>
-                        <th class="text-left">Opening Balance</th>
+                        <th class="text-center" style="width: 46px;">#</th>
+                        <th class="text-left">Vendor Name</th>
+                        <th class="text-left">Phone</th>
                         <th class="text-left">Province</th>
-                        <th class="text-left">Location</th>
-                        <th class="text-left">Address</th>
-                        <th class="text-right pr-3" style="width: 135px;">Actions</th>
+                        <th class="text-left">City</th>
+                        <th class="text-right">Opening Balance</th>
+                        <th class="text-right pr-3" style="width: 150px;">Actions</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @forelse ($vendors as $key => $v)
-                        @php
-                            $vPayload = [
-                                'id' => $v->id,
-                                'name' => $v->name,
-                                'party_type' => $v->party_type,
-                                'linked_customer_id' => $v->linked_customer_id,
-                                'phone' => $v->phone,
-                                'email' => $v->email,
-                                'cnic' => $v->cnic,
-                                'ntn_number' => $v->ntn_number,
-                                'strn_number' => $v->strn_number,
-                                'opening_balance' => $v->opening_balance,
-                                'province' => $v->province,
-                                'city' => $v->city,
-                                'area' => $v->area,
-                                'address' => $v->address,
-                            ];
-                        @endphp
-                        <tr id="vendor-row-{{ $v->id }}">
-                            <td class="text-center font-weight-bold text-muted">{{ $key + 1 }}</td>
-                            <td>
-                                <div class="vendor-identity">
-                                    <div class="vendor-avatar">
-                                        {{ strtoupper(substr($v->name, 0, 1)) }}
-                                    </div>
-                                    <div>
-                                        <div class="font-weight-bold text-dark" style="line-height: 1.25;">{{ $v->name }}</div>
-                                        <div class="mt-1">
-                                            @if(($v->party_type ?? '') === 'both' || !empty($v->linked_customer_id))
-                                                <span class="v-pill v-pill-both" title="Party linked as both Vendor &amp; Customer">
-                                                    <i class="fas fa-sync-alt"></i> Both (Cust &amp; Vend)
-                                                </span>
-                                            @else
-                                                <span class="v-pill v-pill-vendor">Vendor</span>
-                                            @endif
-                                        </div>
-                                    </div>
-                                </div>
-                            </td>
-                            <td>
-                                <div>
-                                    @if ($v->phone)
-                                        <div>
-                                            <a href="tel:{{ $v->phone }}" class="v-pill v-pill-phone">
-                                                <i class="fas fa-phone-alt text-primary"></i> {{ $v->phone }}
-                                            </a>
-                                        </div>
-                                    @endif
-                                    @if ($v->email)
-                                        <div class="small text-muted mt-1">
-                                            <i class="fas fa-envelope mr-1 text-muted"></i>{{ $v->email }}
-                                        </div>
-                                    @endif
-                                    @if (!$v->phone && !$v->email)
-                                        <span class="text-muted small">—</span>
-                                    @endif
-                                </div>
-                            </td>
-                            <td>
-                                <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px;">
-                                    @if ($v->cnic)
-                                        <span class="v-pill v-pill-cnic">CNIC: {{ $v->cnic }}</span>
-                                    @endif
-                                    @if ($v->ntn_number)
-                                        <span class="v-pill v-pill-ntn">NTN: {{ $v->ntn_number }}</span>
-                                    @endif
-                                    @if ($v->strn_number)
-                                        <span class="v-pill v-pill-strn">STRN: {{ $v->strn_number }}</span>
-                                    @endif
-                                    @if (!$v->cnic && !$v->ntn_number && !$v->strn_number)
-                                        <span class="text-muted small">—</span>
-                                    @endif
-                                </div>
-                            </td>
-                            <td>
-                                <div class="font-weight-bold {{ (float)$v->opening_balance > 0 ? 'text-success' : 'text-muted' }}" style="font-variant-numeric: tabular-nums;">
-                                    Rs. {{ number_format((float) $v->opening_balance, 2) }}
-                                </div>
-                                <span class="v-pill v-pill-vendor mt-1">Initial</span>
-                            </td>
-                            <td>
-                                @if($v->province)
-                                    <span class="v-pill v-pill-prov">
-                                        <i class="fas fa-map"></i> {{ $v->province }}
-                                    </span>
-                                @else
-                                    <span class="text-muted small">—</span>
-                                @endif
-                            </td>
-                            <td>
-                                @if($v->city || $v->area)
-                                    @if($v->city)
-                                        <div class="font-weight-bold text-dark" style="font-size: 0.84rem;">
-                                            <i class="fas fa-map-marker-alt text-primary mr-1"></i>{{ $v->city }}
-                                        </div>
-                                    @endif
-                                    @if($v->area)
-                                        <small class="text-muted d-block">{{ $v->area }}</small>
-                                    @endif
-                                @else
-                                    <span class="text-muted small">—</span>
-                                @endif
-                            </td>
-                            <td class="text-secondary small" title="{{ $v->address }}">
-                                {{ Str::limit($v->address ?? '', 32) ?: '—' }}
-                            </td>
-                            <td class="text-right pr-3">
-                                <div class="vendor-row-actions">
-                                    <a href="{{ route('vendor.ledger', $v->id) }}" class="btn-action btn-ledger" title="View Journal Ledger">
-                                        <i class="fas fa-book-open"></i>
-                                    </a>
-                                    @can('vendors.edit')
-                                        <button type="button"
-                                            class="btn-action btn-edit edit-btn"
-                                            data-id="{{ $v->id }}"
-                                            data-vendor='@json($vPayload)'
-                                            title="Edit Vendor">
-                                            <i class="fas fa-edit"></i>
-                                        </button>
-                                    @endcan
-                                    @can('vendors.delete')
-                                        <button type="button"
-                                            class="btn-action btn-delete delete-vendor-btn"
-                                            data-url="{{ url('vendor/delete/' . $v->id) }}"
-                                            data-name="{{ $v->name }}"
-                                            title="Delete Vendor">
-                                            <i class="fas fa-trash-alt"></i>
-                                        </button>
-                                    @endcan
-                                </div>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="9" class="text-center py-5">
-                                <div class="text-muted">
-                                    <i class="fas fa-truck fa-3x mb-3 text-secondary" style="opacity: 0.3;"></i>
-                                    <div class="font-weight-bold" style="font-size: 1rem;">No Vendors Found</div>
-                                    <small>Try clearing search filters or add a new vendor.</small>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforelse
+                <tbody id="vendorsTableBody">
+                    @include('admin_panel.vendors.partials.table_rows', ['vendors' => $vendors])
                 </tbody>
             </table>
         </div>
 
         {{-- Mobile Cards View (< 768px) --}}
-        <div class="mobile-vendor-cards">
-            @forelse ($vendors as $key => $v)
-                @php
-                    $vPayload = [
-                        'id' => $v->id,
-                        'name' => $v->name,
-                        'party_type' => $v->party_type,
-                        'linked_customer_id' => $v->linked_customer_id,
-                        'phone' => $v->phone,
-                        'email' => $v->email,
-                        'cnic' => $v->cnic,
-                        'ntn_number' => $v->ntn_number,
-                        'strn_number' => $v->strn_number,
-                        'opening_balance' => $v->opening_balance,
-                        'province' => $v->province,
-                        'city' => $v->city,
-                        'area' => $v->area,
-                        'address' => $v->address,
-                    ];
-                @endphp
-                <div class="vendor-mcard" id="mcard-{{ $v->id }}">
-                    <div class="vendor-mcard-hdr">
-                        <div class="vendor-identity">
-                            <div class="vendor-avatar">
-                                {{ strtoupper(substr($v->name, 0, 1)) }}
-                            </div>
-                            <div>
-                                <div class="vendor-mcard-title">{{ $v->name }}</div>
-                                @if(($v->party_type ?? '') === 'both' || !empty($v->linked_customer_id))
-                                    <span class="v-pill v-pill-both mt-1">Both</span>
-                                @endif
-                            </div>
-                        </div>
-                        <span class="badge bg-light text-dark border">#{{ $key + 1 }}</span>
-                    </div>
-
-                    <div class="vendor-mcard-details">
-                        @if ($v->phone)
-                            <div><i class="fas fa-phone mr-2 text-primary"></i><strong>Phone:</strong> {{ $v->phone }}</div>
-                        @endif
-                        @if ($v->email)
-                            <div><i class="fas fa-envelope mr-2 text-muted"></i><strong>Email:</strong> {{ $v->email }}</div>
-                        @endif
-                        @if ($v->cnic)
-                            <div><i class="fas fa-id-card mr-2 text-secondary"></i><strong>CNIC:</strong> {{ $v->cnic }}</div>
-                        @endif
-                        @if ($v->province)
-                            <div><i class="fas fa-map mr-2 text-primary"></i><strong>Province:</strong> {{ $v->province }}</div>
-                        @endif
-                        @if ($v->city || $v->area)
-                            <div><i class="fas fa-map-marker-alt mr-2 text-primary"></i><strong>Location:</strong> {{ $v->city ?: '—' }}{{ $v->area ? ' ('.$v->area.')' : '' }}</div>
-                        @endif
-                        <div><i class="fas fa-wallet mr-2 text-success"></i><strong>Opening Balance:</strong> <span class="text-success font-weight-bold">Rs. {{ number_format((float) $v->opening_balance, 2) }}</span></div>
-                        @if ($v->address)
-                            <div><i class="fas fa-home mr-2 text-muted"></i><strong>Address:</strong> {{ Str::limit($v->address ?? '', 50) }}</div>
-                        @endif
-                    </div>
-
-                    <div class="vendor-mcard-actions">
-                        <a href="{{ route('vendor.ledger', $v->id) }}" class="btn btn-sm btn-outline-primary" style="border-radius: 8px;">
-                            <i class="fas fa-book-open mr-1"></i> Ledger
-                        </a>
-                        @can('vendors.edit')
-                            <button type="button"
-                                class="btn btn-sm btn-outline-success edit-btn"
-                                data-id="{{ $v->id }}"
-                                data-vendor='@json($vPayload)'
-                                style="border-radius: 8px;">
-                                <i class="fas fa-edit mr-1"></i> Edit
-                            </button>
-                        @endcan
-                        @can('vendors.delete')
-                            <button type="button"
-                                class="btn btn-sm btn-outline-danger delete-vendor-btn"
-                                data-url="{{ url('vendor/delete/' . $v->id) }}"
-                                data-name="{{ $v->name }}"
-                                style="border-radius: 8px;">
-                                <i class="fas fa-trash-alt mr-1"></i> Delete
-                            </button>
-                        @endcan
-                    </div>
-                </div>
-            @empty
-                <div class="text-center py-4 text-muted">
-                    No vendors found.
-                </div>
-            @endforelse
+        <div class="mobile-vendor-cards" id="vendorsMobileCards">
+            @include('admin_panel.vendors.partials.mobile_cards', ['vendors' => $vendors])
         </div>
     </div>
 
+</div>
+
+{{-- Vendor Full Details Modal (Click any row / View button) --}}
+<div class="modal fade" id="vendorDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content v-modal-content">
+            <div class="v-modal-header-dark">
+                <div class="v-modal-title-wrap">
+                    <span class="v-modal-icon" style="background: rgba(99, 102, 241, 0.25); color: #a5b4fc;">
+                        <i class="fas fa-building"></i>
+                    </span>
+                    <div>
+                        <div class="d-flex align-items-center" style="gap: 8px;">
+                            <h5 class="modal-title font-weight-bold text-white mb-0" id="detVendorName" style="font-size: 1.05rem;">Vendor Details</h5>
+                            <span class="badge" id="detVendorRoleBadge" style="background: rgba(255,255,255,0.16); color: #e2e8f0; font-size: 0.7rem;">Vendor</span>
+                        </div>
+                        <small style="color: #94a3b8; font-size: 0.76rem;" id="detVendorLocationSub">Complete ERP Supplier Profile</small>
+                    </div>
+                </div>
+                <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close" style="opacity: 0.8; text-shadow: none;">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="v-modal-body" style="background: #ffffff;">
+                <div class="row v-form-row">
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">Phone / Mobile</div>
+                            <div class="v-detail-val" id="detVendorPhone">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">Email Address</div>
+                            <div class="v-detail-val" id="detVendorEmail">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">Opening Balance</div>
+                            <div class="v-detail-val text-success" id="detVendorBalance">Rs. 0.00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row v-form-row">
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">CNIC Number</div>
+                            <div class="v-detail-val" id="detVendorCnic">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">NTN Number</div>
+                            <div class="v-detail-val" id="detVendorNtn">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">STRN Number</div>
+                            <div class="v-detail-val" id="detVendorStrn">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row v-form-row">
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">Province</div>
+                            <div class="v-detail-val" id="detVendorProvince">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">City</div>
+                            <div class="v-detail-val" id="detVendorCity">—</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">Area / Town</div>
+                            <div class="v-detail-val" id="detVendorArea">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row v-form-row mb-0">
+                    <div class="col-12">
+                        <div class="v-detail-card">
+                            <div class="v-detail-lbl">Full Street Address</div>
+                            <div class="v-detail-val" id="detVendorAddress">—</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="v-modal-footer">
+                <button type="button" class="btn btn-outline-secondary btn-sm px-3 font-weight-bold" data-dismiss="modal" data-bs-dismiss="modal" style="border-radius: 8px; height: 36px;">
+                    Close
+                </button>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <a href="#" id="detVendorLedgerBtn" class="btn btn-outline-primary btn-sm px-3 font-weight-bold" style="border-radius: 8px; height: 36px; display: inline-flex; align-items: center; gap: 6px;">
+                        <i class="fas fa-book-open"></i> Journal Ledger
+                    </a>
+                    @can('vendors.edit')
+                        <button type="button" id="detVendorEditBtn" class="btn btn-primary btn-sm px-3 font-weight-bold" style="border-radius: 8px; height: 36px; background: #4f46e5; border-color: #4f46e5;">
+                            <i class="fas fa-edit mr-1"></i> Edit Vendor
+                        </button>
+                    @endcan
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 {{-- Add/Edit Vendor Modal (Instant Open + Inline AJAX Validation) --}}
@@ -1114,13 +1061,13 @@
                         <span class="v-modal-icon" id="modalTitleIcon"><i class="fas fa-truck"></i></span>
                         <div>
                             <div class="d-flex align-items-center">
-                                <h5 class="modal-title font-weight-bold text-dark mb-0" id="modalTitle" style="font-size: 1.05rem;">New Vendor</h5>
+                                <h5 class="modal-title font-weight-bold text-dark mb-0" id="modalTitle" style="font-size: 1.02rem;">New Vendor</h5>
                                 <span class="v-sync-badge" id="modalSyncBadge">
                                     <i class="fas fa-sync-alt fa-spin" id="modalSyncIcon"></i>
                                     <span id="modalSyncText">Syncing...</span>
                                 </span>
                             </div>
-                            <small class="text-muted" id="modalSubtitle" style="font-size: 0.76rem;">Enter supplier profile, tax details, and opening balance</small>
+                            <small class="text-muted" id="modalSubtitle" style="font-size: 0.75rem;">Enter supplier profile, tax details, and opening balance</small>
                         </div>
                     </div>
                     <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close" style="font-size: 1.4rem; opacity: 0.65;">
@@ -1129,8 +1076,7 @@
                 </div>
 
                 <div class="v-modal-body">
-                    {{-- Alert Box for General Exceptions / Top-level Feedback --}}
-                    <div class="alert alert-danger d-none py-2 px-3 mb-3 small" id="vendorFormAlert" role="alert" style="border-radius: 9px;">
+                    <div class="alert alert-danger d-none py-2 px-3 mb-3 small" id="vendorFormAlert" role="alert" style="border-radius: 8px;">
                         <i class="fas fa-exclamation-circle mr-1"></i> <span id="vendorFormAlertMsg"></span>
                     </div>
 
@@ -1270,12 +1216,12 @@
                             </label>
                             <div class="input-group">
                                 <div class="input-group-prepend">
-                                    <span class="input-group-text bg-light text-muted font-weight-bold" style="border-radius: 9px 0 0 9px; border: 1.5px solid #cbd5e1; border-right: none; height: 40px; font-size: 0.82rem;">PKR</span>
+                                    <span class="input-group-text bg-light text-muted font-weight-bold" style="border-radius: 8px 0 0 8px; border: 1.5px solid #cbd5e1; border-right: none; height: 39px; font-size: 0.8rem;">PKR</span>
                                 </div>
-                                <input type="number" step="any" class="form-control v-input font-weight-bold" name="opening_balance" id="opening_balance" placeholder="0.00" value="0.00" style="border-radius: 0 9px 9px 0 !important;" />
+                                <input type="number" step="any" class="form-control v-input font-weight-bold" name="opening_balance" id="opening_balance" placeholder="0.00" value="0.00" style="border-radius: 0 8px 8px 0 !important;" />
                             </div>
                             <div class="invalid-feedback text-danger small mt-1" id="err_opening_balance"></div>
-                            <small class="text-muted d-block mt-1" style="font-size: 0.74rem;">
+                            <small class="text-muted d-block mt-1" style="font-size: 0.73rem;">
                                 Existing ledger liability. Enter 0.00 if there is no previous balance.
                             </small>
                         </div>
@@ -1283,11 +1229,11 @@
                 </div>
 
                 <div class="v-modal-footer">
-                    <button type="button" class="btn btn-outline-secondary px-4 font-weight-bold" data-dismiss="modal" data-bs-dismiss="modal" style="border-radius: 9px; height: 39px; font-size: 0.84rem;">
+                    <button type="button" class="btn btn-outline-secondary px-4 font-weight-bold" data-dismiss="modal" data-bs-dismiss="modal" style="border-radius: 8px; height: 38px; font-size: 0.83rem;">
                         Cancel
                     </button>
                     @canany(['vendors.create', 'vendors.edit'])
-                        <button type="submit" class="btn btn-primary px-4 font-weight-bold shadow-sm" id="btnSaveVendor" style="border-radius: 9px; height: 39px; font-size: 0.85rem; background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); border: none;">
+                        <button type="submit" class="btn btn-primary px-4 font-weight-bold shadow-sm" id="btnSaveVendor" style="border-radius: 8px; height: 38px; font-size: 0.84rem; background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); border: none;">
                             <i class="fas fa-check mr-1"></i> Save Vendor
                         </button>
                     @endcanany
@@ -1302,29 +1248,199 @@
 @section('js')
 <script>
     $(document).ready(function() {
-        // Initialize DataTable safely (skip when empty-state colspan row is present)
-        try {
-            const $vendorTable = $('.datanew');
-            if ($.fn.DataTable && $vendorTable.length && $vendorTable.find('tbody td[colspan]').length === 0) {
-                if ($.fn.DataTable.isDataTable($vendorTable)) {
+        let vendorDataTable = null;
+        let currentPageLength = 15;
+        let currentRecordCount = {{ count($vendors) }};
+
+        function initVendorDataTable(recordCount) {
+            currentRecordCount = typeof recordCount === 'number' ? recordCount : currentRecordCount;
+            const $vendorTable = $('#vendorsTable');
+            const $emptyBar = $('#vendorEmptyCountBar');
+
+            try {
+                if ($.fn.DataTable && $.fn.DataTable.isDataTable($vendorTable)) {
                     $vendorTable.DataTable().destroy();
+                    vendorDataTable = null;
                 }
-                $vendorTable.DataTable({
-                    "pageLength": 10,
-                    "order": [],
-                    "language": {
-                        "search": "",
-                        "searchPlaceholder": "Quick filter..."
-                    },
-                    "dom": "<'row mb-2'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
-                        "<'row'<'col-sm-12'tr>>" +
-                        "<'row mt-2'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>",
-                });
+
+                const hasDataRows = $vendorTable.find('tbody tr:not(.empty-row)').length > 0;
+                if ($.fn.DataTable && hasDataRows) {
+                    $emptyBar.attr('style', 'display:none !important;');
+                    vendorDataTable = $vendorTable.DataTable({
+                        "searching": false,
+                        "pageLength": currentPageLength,
+                        "lengthMenu": [[10, 15, 25, 50, 100], [10, 15, 25, 50, 100]],
+                        "order": [],
+                        "dom": "<'v-dt-top'l<'v-dt-count'>><'v-table-scroll'tr><'v-dt-bottom'ip>",
+                        "drawCallback": function() {
+                            $('.v-dt-count').html(
+                                '<span class="vendor-count-pill">Showing <strong id="vendorRecordTotal">' +
+                                currentRecordCount +
+                                '</strong> records</span>'
+                            );
+                        }
+                    });
+
+                    $vendorTable.off('length.dt.vendorLen').on('length.dt.vendorLen', function(e, settings, len) {
+                        currentPageLength = len;
+                    });
+                } else {
+                    $emptyBar.attr('style', 'display:flex !important;');
+                    $('#vendorTotalCountFallback').text(currentRecordCount);
+                }
+            } catch (e) {
+                console.error('DataTable initialization error:', e);
             }
-        } catch (e) {
-            console.error('DataTable initialization error:', e);
         }
 
+        initVendorDataTable({{ count($vendors) }});
+
+        // ── Live AJAX Search & Filters ────────────────────────────────
+        let filterTimer = null;
+        let filterXhr = null;
+        let suppressFilterFetch = false;
+
+        function fetchVendorsAjax() {
+            if (suppressFilterFetch) return;
+
+            const params = {
+                search: ($('#vend_search_input').val() || '').trim(),
+                party_type: $('#vend_filter_party_type').val() || '',
+                province: $('#vend_filter_province').val() || '',
+                city: $('#vend_filter_city').val() || '',
+                area: $('#vend_filter_area').val() || ''
+            };
+
+            if (filterXhr && filterXhr.readyState !== 4) {
+                filterXhr.abort();
+            }
+
+            $('#vendSearchSpinner').show();
+            $('#vendorTableWrap').addClass('is-loading');
+
+            // Sync URL cleanly without page reload
+            try {
+                const urlParams = new URLSearchParams();
+                Object.keys(params).forEach(function(k) {
+                    if (params[k]) urlParams.set(k, params[k]);
+                });
+                const qs = urlParams.toString();
+                const nextUrl = window.location.pathname + (qs ? ('?' + qs) : '');
+                window.history.replaceState(null, '', nextUrl);
+            } catch (err) {}
+
+            filterXhr = $.ajax({
+                url: "{{ route('vendors.index', [], false) }}",
+                type: 'GET',
+                data: params,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                success: function(res) {
+                    $('#vendSearchSpinner').hide();
+                    $('#vendorTableWrap').removeClass('is-loading');
+                    if (res && res.success) {
+                        const $table = $('#vendorsTable');
+                        if ($.fn.DataTable && $.fn.DataTable.isDataTable($table)) {
+                            $table.DataTable().destroy();
+                        }
+                        $('#vendorsTableBody').html(res.rows_html || '');
+                        $('#vendorsMobileCards').html(res.mobile_html || '');
+                        initVendorDataTable(parseInt(res.count || 0, 10));
+                    }
+                },
+                error: function(xhr, status) {
+                    if (status === 'abort') return;
+                    $('#vendSearchSpinner').hide();
+                    $('#vendorTableWrap').removeClass('is-loading');
+                }
+            });
+        }
+
+        $('#vend_search_input').on('input', function() {
+            clearTimeout(filterTimer);
+            filterTimer = setTimeout(fetchVendorsAjax, 220);
+        });
+
+        $('#vend_filter_party_type, #vend_filter_province, #vend_filter_city, #vend_filter_area').on('change', function() {
+            clearTimeout(filterTimer);
+            filterTimer = setTimeout(fetchVendorsAjax, 80);
+        });
+
+        $('#btnResetVendorFilters').on('click', function() {
+            suppressFilterFetch = true;
+            $('#vend_search_input').val('');
+            $('#vend_filter_party_type').val('');
+            $('#vend_filter_province').val('').trigger('change');
+            $('#vend_filter_city').val('').trigger('change');
+            $('#vend_filter_area').val('');
+            suppressFilterFetch = false;
+            fetchVendorsAjax();
+        });
+
+        // ── Vendor Details Modal (Click Row or View Icon) ─────────────
+        let currentDetailVendor = null;
+
+        function openVendorDetailsModal(v, ledgerUrl) {
+            if (!v || !v.id) return;
+            currentDetailVendor = v;
+
+            const isBoth = ((v.party_type || '').toLowerCase() === 'both' || v.linked_customer_id);
+            $('#detVendorName').text(v.name || 'Vendor Details');
+            $('#detVendorRoleBadge').text(isBoth ? 'Both (Cust & Vend)' : 'Vendor Only');
+
+            const locParts = [v.area, v.city, v.province].filter(function(x) { return x && String(x).trim() !== ''; });
+            $('#detVendorLocationSub').text(locParts.length ? locParts.join(', ') : 'Supplier Profile');
+
+            $('#detVendorPhone').text(v.phone || '—');
+            $('#detVendorEmail').text(v.email || '—');
+            const obNum = parseFloat(String(v.opening_balance || '0').replace(/,/g, '')) || 0;
+            $('#detVendorBalance').text('Rs. ' + obNum.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            $('#detVendorCnic').text(v.cnic || '—');
+            $('#detVendorNtn').text(v.ntn_number || '—');
+            $('#detVendorStrn').text(v.strn_number || '—');
+            $('#detVendorProvince').text(v.province || '—');
+            $('#detVendorCity').text(v.city || '—');
+            $('#detVendorArea').text(v.area || '—');
+            $('#detVendorAddress').text(v.address || '—');
+
+            $('#detVendorLedgerBtn').attr('href', ledgerUrl || ('/vendor/' + v.id + '/ledger'));
+            $('#vendorDetailsModal').modal('show');
+        }
+
+        $(document).on('click', '.view-vendor-btn', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const $btn = $(this);
+            let v = null;
+            try { v = JSON.parse($btn.attr('data-vendor') || '{}'); } catch (err) {}
+            openVendorDetailsModal(v, $btn.attr('data-ledger-url'));
+        });
+
+        $(document).on('click', '.vendor-clickable-row', function(e) {
+            if ($(e.target).closest('a, button, .vendor-row-actions, .vendor-mcard-actions').length) {
+                return;
+            }
+            const $row = $(this);
+            let v = null;
+            try { v = JSON.parse($row.attr('data-vendor') || '{}'); } catch (err) {}
+            openVendorDetailsModal(v, $row.attr('data-ledger-url'));
+        });
+
+        $('#detVendorEditBtn').on('click', function() {
+            if (!currentDetailVendor || !currentDetailVendor.id) return;
+            const targetId = currentDetailVendor.id;
+            $('#vendorDetailsModal').modal('hide');
+            setTimeout(function() {
+                const $rowBtn = $('#vendor-row-' + targetId + ' .edit-btn, #mcard-' + targetId + ' .edit-btn').first();
+                if ($rowBtn.length) {
+                    $rowBtn.trigger('click');
+                }
+            }, 180);
+        });
+
+        // ── Add / Edit Vendor Modal Logic ─────────────────────────────
         let modalTouchedByUser = false;
         let activeEditRequestId = 0;
 
@@ -1401,7 +1517,6 @@
             $('#opening_balance').val(isNaN(rawOb) ? '0.00' : rawOb);
             $('#vaddress').val(v.address || '');
 
-            // Populate cascading locations synchronously without wiping saved province/city/area
             setSelectSafely($('#vprovince'), v.province);
             $('#vprovince').trigger('change.locationCascade');
             setSelectSafely($('#vcity'), v.city);
@@ -1433,6 +1548,7 @@
         // Open Modal IMMEDIATELY for Edit with Click Animation + Background Fresh Sync
         $(document).on('click', '.edit-btn', function(e) {
             e.preventDefault();
+            e.stopPropagation();
             const $btn = $(this);
             const id = $btn.attr('data-id') || $btn.data('id');
             if (!id) {
@@ -1440,9 +1556,8 @@
                 return;
             }
 
-            // 1. Instant Click Animation & Row Highlight
             $btn.removeClass('is-clicked');
-            void $btn[0].offsetWidth; // trigger reflow for clean animation replay
+            void $btn[0].offsetWidth;
             $btn.addClass('is-clicked');
             const originalIconHtml = $btn.data('orig-html') || $btn.html();
             $btn.data('orig-html', originalIconHtml);
@@ -1457,7 +1572,6 @@
             modalTouchedByUser = false;
             const reqToken = ++activeEditRequestId;
 
-            // 2. Instant Prefill from Row Data + Open Modal Immediately (Zero Delay)
             let prefillVendor = null;
             try {
                 const rawAttr = $btn.attr('data-vendor');
@@ -1482,7 +1596,6 @@
             $('#vendorModal').modal('show');
             setTimeout(function() { $('#vname').focus(); }, 220);
 
-            // 3. Background AJAX Sync for Latest DB State
             $.ajax({
                 url: "/vendor/edit/" + id,
                 type: 'GET',
@@ -1549,7 +1662,7 @@
                             icon: 'success',
                             title: 'Success!',
                             text: response.message || 'Vendor saved successfully.',
-                            timer: 1400,
+                            timer: 1300,
                             showConfirmButton: false
                         }).then(() => {
                             window.location.reload();
@@ -1606,6 +1719,7 @@
         // SweetAlert Delete with AJAX
         $(document).on('click', '.delete-vendor-btn', function(e) {
             e.preventDefault();
+            e.stopPropagation();
             const url = $(this).data('url');
             const name = $(this).data('name') || 'this vendor';
 
@@ -1631,10 +1745,10 @@
                                 icon: 'success',
                                 title: 'Deleted!',
                                 text: 'Vendor deleted successfully.',
-                                timer: 1400,
+                                timer: 1300,
                                 showConfirmButton: false
                             }).then(() => {
-                                window.location.reload();
+                                fetchVendorsAjax();
                             });
                         },
                         error: function() {

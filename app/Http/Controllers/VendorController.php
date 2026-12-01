@@ -33,6 +33,9 @@ class VendorController extends Controller
                   ->orWhere('cnic', 'LIKE', "%{$search}%")
                   ->orWhere('ntn_number', 'LIKE', "%{$search}%")
                   ->orWhere('strn_number', 'LIKE', "%{$search}%")
+                  ->orWhere('province', 'LIKE', "%{$search}%")
+                  ->orWhere('city', 'LIKE', "%{$search}%")
+                  ->orWhere('area', 'LIKE', "%{$search}%")
                   ->orWhere('address', 'LIKE', "%{$search}%");
             });
         }
@@ -88,6 +91,15 @@ class VendorController extends Controller
             ->sort()
             ->values()
             ->toArray();
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'count' => $vendors->count(),
+                'rows_html' => view('admin_panel.vendors.partials.table_rows', compact('vendors'))->render(),
+                'mobile_html' => view('admin_panel.vendors.partials.mobile_cards', compact('vendors'))->render(),
+            ]);
+        }
 
         return view('admin_panel.vendors.index', compact('vendors', 'stats', 'provinces'));
     }
