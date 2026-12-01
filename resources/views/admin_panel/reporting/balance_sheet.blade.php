@@ -428,16 +428,12 @@
                                     <td class="bs-sub-row"><i class="fas fa-users-line text-info me-2"></i>Accounts Receivable <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
                                     <td class="bs-amount text-primary" id="lblReceivables">Rs 0.00</td>
                                 </tr>
-                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.item_stock') }}', '_blank')" title="Click to view Item Stock Report">
-                                    <td class="bs-sub-row"><i class="fas fa-boxes-stacked text-warning me-2"></i>Inventory on Hand <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i></td>
-                                    <td class="bs-amount text-dark" id="lblInventory">Rs 0.00</td>
-                                </tr>
-                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.discount_reconciliation') }}', '_blank')" title="Click to view Discount Reconciliation Report">
+                                <tr class="bs-clickable-row" onclick="window.open('{{ route('report.item_stock') }}', '_blank')" title="Stock = Gross TP - Own Margin + Purchase Tax + Adv Tax (0.1%)">
                                     <td class="bs-sub-row">
-                                        <i class="fas fa-tag me-2" style="color: #7e22ce;"></i>Our Discount / Margin <span class="badge bg-purple-subtle text-purple border ms-1" style="font-size:9px; background:#faf5ff; color:#7e22ce; border-color:#e9d5ff !important;">Asset</span>
-                                        <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i>
+                                        <i class="fas fa-boxes-stacked text-warning me-2"></i>Inventory on Hand (Stock Report) <i class="fas fa-arrow-up-right-from-square bs-link-icon"></i>
+                                        <div class="text-muted" style="font-size: 9.5px; padding-left: 22px;">Gross TP &minus; Own Margin + Purchase Tax + Adv Tax (0.1%)</div>
                                     </td>
-                                    <td class="bs-amount fw-bold" style="color: #7e22ce;" id="lblOurDiscountAsset">Rs 0.00</td>
+                                    <td class="bs-amount text-dark fw-bold" id="lblInventory">Rs 0.00</td>
                                 </tr>
                                 <tr class="bs-subtotal-row">
                                     <td class="fw-bold text-dark">Total Current Assets</td>
@@ -534,15 +530,19 @@
                                     <td class="bs-amount text-dark" id="lblEqTradeValue">Rs 0.00</td>
                                 </tr>
                                 <tr>
-                                    <td class="bs-sub-row"><i class="fas fa-tag me-2" style="color:#7e22ce;"></i>Our Margin / Discount Asset</td>
-                                    <td class="bs-amount fw-bold" style="color:#7e22ce;" id="lblEqOurMargin">Rs 0.00</td>
+                                    <td class="bs-sub-row"><i class="fas fa-tag me-2" style="color:#7e22ce;"></i>Own Margin Pool (Realized on Sale)</td>
+                                    <td class="bs-amount text-muted" id="lblEqOurMargin">Rs 0.00</td>
+                                </tr>
+                                <tr>
+                                    <td class="bs-sub-row"><i class="fas fa-cart-shopping text-info me-2"></i>Total Sales (Posted)</td>
+                                    <td class="bs-amount text-info" id="lblEqSalesTotal">Rs 0.00</td>
                                 </tr>
                                 <tr>
                                     <td class="bs-sub-row"><i class="fas fa-receipt text-danger me-2"></i>Less: Operating Expenses</td>
                                     <td class="bs-amount text-danger" id="lblEqExpenses">Rs 0.00</td>
                                 </tr>
                                 <tr style="background: #f0fdf4;">
-                                    <td class="bs-sub-row fw-bold text-success"><i class="fas fa-chart-line text-success me-2"></i>Net Profit (Our Margin - Expenses)</td>
+                                    <td class="bs-sub-row fw-bold text-success"><i class="fas fa-chart-line text-success me-2"></i>Realized Net Profit (On Sales)</td>
                                     <td class="bs-amount fw-bold text-success" id="lblEqNetTradeProfit">Rs 0.00</td>
                                 </tr>
                                 <tr class="bs-clickable-row" onclick="window.open('{{ route('report.profit_loss') }}', '_blank')" title="Click to view Profit & Loss Report">
@@ -810,6 +810,7 @@
                 if (res.trade_profit) {
                     $("#lblEqTradeValue").text(fmt(res.trade_profit.total_trade_value));
                     $("#lblEqOurMargin").text(fmt(res.trade_profit.our_margin_asset));
+                    $("#lblEqSalesTotal").text(fmt(res.trade_profit.total_sales_net));
                     $("#lblEqExpenses").text(fmt(res.trade_profit.total_expenses));
                     $("#lblEqNetTradeProfit").text(fmt(res.trade_profit.net_trade_profit));
                     $("#cardNetTradeProfit").text(fmt(res.trade_profit.net_trade_profit));

@@ -3572,21 +3572,26 @@ class ReportingController extends Controller
             ->sum('total_amount');
         $totalExpenses = (float) $expV1 + (float) $expV2;
 
-        // Profit is NOT calculated from Purchase Price; it comes from Our Discount / Margin (Asset) minus Expenses
-        $grossMarginProfit = $ourDiscTotal;
-        $netTradeProfit = $ourDiscTotal - $totalExpenses;
+        // Total Sales up to $dateEnd (Profit is only realized when sales happen)
+        $totalSalesNet = (float) DB::table('sales')
+            ->whereIn('sale_status', ['posted', 'returned'])
+            ->where('created_at', '<=', $dateEnd)
+            ->when($branchId !== null, fn($q) => $q->where('branch_id', $branchId))
+            ->sum('total_net');
 
-        // Assets include Cash/Bank + Receivables + Inventory + Our Discount Asset (5% Our Share)
-        $currentAssetsTotal = $totalCashBank + $totalReceivables + $totalInventory + $ourDiscTotal;
+        // Assets: Cash/Bank + Receivables + Stock Valuation (TP - Own Margin + Purchase Tax + Adv Tax 0.1%)
+        // Own Margin is already deducted in Stock Valuation, so it is NOT added separately to Assets.
+        $currentAssetsTotal = $totalCashBank + $totalReceivables + $totalInventory;
         $fixedAssetsTotal = 0;
         $totalAssets = $currentAssetsTotal + $fixedAssetsTotal;
 
-        // Liabilities include Vendor Payables + Customer Discount Liability + Return/Custom Claims Liability
+        // Liabilities: Vendor Payables + Other Amount Discount (Customer Discount Liability + Return/Custom Claims Liability)
         $currentLiabilitiesTotal = $totalPayables + $customerDiscLiability + $returnClaimsLiability;
 
-        // 3. Owner's Equity (Equity = Assets - Liabilities)
+        // 3. Owner's Equity (Equity = Assets - Liabilities; 0 when no sales have occurred)
         $equityTotal = $totalAssets - $currentLiabilitiesTotal;
         $totalLiabilitiesAndEquity = $currentLiabilitiesTotal + $equityTotal;
+        $netTradeProfit = $totalSalesNet > 0 ? $equityTotal : (0 - $totalExpenses);
 
         return response()->json([
             'date' => date('d-M-Y', strtotime($date)),
@@ -3615,6 +3620,7 @@ class ReportingController extends Controller
                 'total_trade_value' => round($totalTradeValue, 2),
                 'overall_company_discount' => round($totalPurchDisc, 2),
                 'our_margin_asset' => round($ourDiscTotal, 2),
+                'total_sales_net' => round($totalSalesNet, 2),
                 'total_expenses' => round($totalExpenses, 2),
                 'net_trade_profit' => round($netTradeProfit, 2),
             ],
