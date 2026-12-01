@@ -490,6 +490,18 @@ class ReportingController extends Controller
         $dateTo      = $request->date_to;
         $stockAvailability = $request->stock_availability ?: ($request->has_items ? 'has_items' : 'all'); // 'all', 'has_items', 'out_of_stock'
 
+        $branchId = $this->getBranchScopeId();
+        $allowedWarehouseIds = null;
+        if ($branchId !== null) {
+            $allowedWarehouseIds = DB::table('warehouses')->where('branch_id', $branchId)->pluck('id')->toArray();
+            if (empty($allowedWarehouseIds)) {
+                $allowedWarehouseIds = [-1];
+            }
+            if ($warehouseId && $warehouseId !== 'all' && !in_array((int)$warehouseId, $allowedWarehouseIds)) {
+                $warehouseId = -1;
+            }
+        }
+
         $productsQuery = Product::with(['warehouseStocks', 'unit', 'category_relation']);
 
         if ($productId && $productId !== 'all') {
@@ -501,16 +513,20 @@ class ReportingController extends Controller
 
         // Fast server-side filter when looking strictly for items with available stock
         if ($stockAvailability === 'has_items') {
-            $productsQuery->whereHas('warehouseStocks', function($q) use ($warehouseId) {
+            $productsQuery->whereHas('warehouseStocks', function($q) use ($warehouseId, $allowedWarehouseIds) {
                 if ($warehouseId && $warehouseId !== 'all') {
                     $q->where('warehouse_id', $warehouseId);
+                } elseif ($allowedWarehouseIds !== null) {
+                    $q->whereIn('warehouse_id', $allowedWarehouseIds);
                 }
                 $q->where('total_pieces', '>', 0);
             });
         } elseif ($stockAvailability === 'out_of_stock') {
-            $productsQuery->whereDoesntHave('warehouseStocks', function($q) use ($warehouseId) {
+            $productsQuery->whereDoesntHave('warehouseStocks', function($q) use ($warehouseId, $allowedWarehouseIds) {
                 if ($warehouseId && $warehouseId !== 'all') {
                     $q->where('warehouse_id', $warehouseId);
+                } elseif ($allowedWarehouseIds !== null) {
+                    $q->whereIn('warehouse_id', $allowedWarehouseIds);
                 }
                 $q->where('total_pieces', '>', 0);
             });
@@ -686,11 +702,15 @@ class ReportingController extends Controller
                     if ($dateTo)   $returnsQuery->whereDate('sr.created_at', '<=', $dateTo);
                     $returnsList = $returnsQuery->select('sri.qty', 'sri.color', 'sr.sale_id')->get();
 
-                    // Fetch all approved/returned purchases
+                    // Fetch all approved/returned purchases (exclude soft-deleted & scope by branch)
                     $purchasesQuery = DB::table('purchase_items as pi')
                         ->join('purchases as pur', 'pur.id', '=', 'pi.purchase_id')
+                        ->whereNull('pur.deleted_at')
                         ->where('pi.product_id', $product->id)
-                        ->whereIn('pur.status_purchase', ['approved', 'Returned', 'Partial']);
+                        ->whereIn('pur.status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
+                    if ($branchId !== null) {
+                        $purchasesQuery->where('pur.branch_id', $branchId);
+                    }
                     if ($warehouseId && $warehouseId !== 'all') {
                         $purchasesQuery->where('pur.warehouse_id', $warehouseId);
                     }
@@ -698,8 +718,9 @@ class ReportingController extends Controller
                     if ($dateTo)   $purchasesQuery->whereDate('pur.created_at', '<=', $dateTo);
                     $purchasesList = $purchasesQuery->select(
                         'pi.qty', 'pi.unit', 'pi.pieces_per_box', 'pi.boxes_qty', 'pi.loose_qty', 'pi.line_total', 'pi.color',
-                        'pi.trade_value', 'pi.price', 'pi.item_discount', 'pi.our_disc_amount', 'pi.customer_disc_amount', 'pi.company_disc_amount',
+                        'pi.trade_value', 'pi.price', 'pi.item_discount', 'pi.our_disc_amount', 'pi.customer_disc_amount', 'pi.company_disc_amount', 'pi.custom_disc_breakdown',
                         'pi.gst_amount', 'pi.sales_tax_on_retail', 'pi.sales_tax_on_trade',
+                        'pi.wht_amount as item_wht_amount', 'pi.wht_percent as item_wht_percent',
                         'pur.wht_percent', 'pur.wht_amount', 'pur.total_value_after_discount', 'pur.total_gst'
                     )->get();
 
@@ -795,24 +816,28 @@ class ReportingController extends Controller
                                     $pPieces = (float) $pItem->qty;
                                 }
 
+                                // Stock Valuation = Gross Trade Price (TP) - Own Margin (Dist Disc%) + Purchase Tax (GST/MRP/Red) + Adv Tax (0.1%)
                                 $pTrade = (float)($pItem->trade_value ?: (($pItem->price ?? 0) * (float)$pItem->qty));
                                 $pDisc = (float)($pItem->item_discount ?? 0);
                                 $pOurDisc = (float)($pItem->our_disc_amount ?? 0);
-                                if ($pOurDisc <= 0 && $pDisc > 0) {
-                                    if ((float)($pItem->customer_disc_amount ?? 0) > 0) {
-                                        $pOurDisc = max(0, $pDisc - (float)$pItem->customer_disc_amount);
-                                    } else {
-                                        $pOurDisc = $pDisc;
-                                    }
+                                $pCustomArr = is_string($pItem->custom_disc_breakdown ?? null) ? (json_decode($pItem->custom_disc_breakdown, true) ?: []) : [];
+                                if ($pOurDisc <= 0 && $pDisc > 0 && (float)($pItem->customer_disc_amount ?? 0) <= 0 && empty($pCustomArr)) {
+                                    $pOurDisc = $pDisc;
                                 }
                                 $pGst = (float)($pItem->sales_tax_on_retail > 0 ? $pItem->sales_tax_on_retail : ($pItem->sales_tax_on_trade ?: ($pItem->gst_amount ?? 0)));
                                 $beforeWht = max(0, $pTrade - $pOurDisc) + $pGst;
-                                $purBeforeWht = (float)($pItem->total_value_after_discount ?? 0) + (float)($pItem->total_gst ?? 0);
                                 $pWht = 0;
-                                if ((float)($pItem->wht_amount ?? 0) > 0 && $purBeforeWht > 0) {
-                                    $pWht = ((float)$pItem->line_total / $purBeforeWht) * (float)$pItem->wht_amount;
-                                } elseif ((float)($pItem->wht_percent ?? 0) > 0) {
-                                    $pWht = $beforeWht * ((float)$pItem->wht_percent / 100.0);
+                                if ((float)($pItem->item_wht_amount ?? 0) > 0) {
+                                    $pWht = (float)$pItem->item_wht_amount;
+                                } elseif ((float)($pItem->item_wht_percent ?? 0) > 0) {
+                                    $pWht = $beforeWht * ((float)$pItem->item_wht_percent / 100.0);
+                                } else {
+                                    $purBeforeWht = (float)($pItem->total_value_after_discount ?? 0) + (float)($pItem->total_gst ?? 0);
+                                    if ((float)($pItem->wht_amount ?? 0) > 0 && $purBeforeWht > 0) {
+                                        $pWht = ((float)$pItem->line_total / $purBeforeWht) * (float)$pItem->wht_amount;
+                                    } elseif ((float)($pItem->wht_percent ?? 0) > 0) {
+                                        $pWht = $beforeWht * ((float)$pItem->wht_percent / 100.0);
+                                    }
                                 }
                                 $pLandingCost = $beforeWht + $pWht;
 
@@ -1017,6 +1042,8 @@ class ReportingController extends Controller
 
                 if ($warehouseId && $warehouseId !== 'all') {
                     $balance = (float) $product->warehouseStocks->where('warehouse_id', $warehouseId)->sum('total_pieces');
+                } elseif ($allowedWarehouseIds !== null) {
+                    $balance = (float) $product->warehouseStocks->whereIn('warehouse_id', $allowedWarehouseIds)->sum('total_pieces');
                 } else {
                     $balance = (float) $product->warehouseStocks->sum('total_pieces');
                 }
@@ -1029,13 +1056,14 @@ class ReportingController extends Controller
                     continue;
                 }
 
-                [$purchased, $purchaseAmount] = $this->getPurchasedQtyAndNetAmount($product->id, ['from' => $dateFrom, 'to' => $dateTo], $warehouseId);
+                [$purchased, $purchaseAmount] = $this->getPurchasedQtyAndNetAmount($product->id, ['from' => $dateFrom, 'to' => $dateTo], $warehouseId, $branchId);
 
                 // Sold qty & amount
                 $saleStatsQuery = DB::table('sale_items')
                     ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                     ->where('sale_items.product_id', $product->id)
                     ->whereIn('sales.sale_status', ['posted', 'returned']);
+                if ($branchId !== null) $saleStatsQuery->where('sales.branch_id', $branchId);
                 if ($warehouseId && $warehouseId !== 'all') $saleStatsQuery->where('sale_items.warehouse_id', $warehouseId);
                 if ($dateFrom) $saleStatsQuery->whereDate('sale_items.created_at', '>=', $dateFrom);
                 if ($dateTo)   $saleStatsQuery->whereDate('sale_items.created_at', '<=', $dateTo);
@@ -1103,11 +1131,12 @@ class ReportingController extends Controller
                 // Opening stock
                 $initial = max(0, $balance - $purchased + $sold - $returnedQty + $pReturned - $adjustments);
 
-                // Weighted Average Purchase Price
-                $initialAmount  = $initial * $productPurchPrice;
+                // Weighted Average Cost = (Gross TP - Own Margin + Purchase Tax + Adv Tax 0.1%)
+                $effectiveInitPrice = $productPurchPrice > 0 ? $productPurchPrice : (float)($product->trade_price ?? 0);
+                $initialAmount  = $initial * $effectiveInitPrice;
                 $totalQtyIn     = $initial + $purchased;
                 $totalAmountIn  = $initialAmount + $purchaseAmount;
-                $averagePrice   = $totalQtyIn > 0 ? ($totalAmountIn / $totalQtyIn) : $productPurchPrice;
+                $averagePrice   = $totalQtyIn > 0 ? ($totalAmountIn / $totalQtyIn) : $effectiveInitPrice;
 
                 $stockValue        = $balance > 0 ? ($balance * $averagePrice) : 0;
                 $grandTotalValue  += $stockValue;
@@ -4287,13 +4316,17 @@ class ReportingController extends Controller
         ]);
     }
 
-    private function getPurchasedQtyAndNetAmount(int $productId, $dateFilter = [], $warehouseId = null): array
+    private function getPurchasedQtyAndNetAmount(int $productId, $dateFilter = [], $warehouseId = null, $branchId = null): array
     {
         $query = DB::table('purchase_items')
             ->join('purchases', 'purchases.id', '=', 'purchase_items.purchase_id')
+            ->whereNull('purchases.deleted_at')
             ->where('purchase_items.product_id', $productId)
             ->whereIn('purchases.status_purchase', ['approved', 'posted', 'Returned', 'Partial']);
 
+        if ($branchId !== null) {
+            $query->where('purchases.branch_id', $branchId);
+        }
         if ($warehouseId && $warehouseId !== 'all') {
             $query->where('purchases.warehouse_id', $warehouseId);
         }
@@ -4310,9 +4343,12 @@ class ReportingController extends Controller
             }
         }
 
+        // Stock Cost = Gross Trade Price (TP) - Own Margin (Dist Disc%) + Purchase Tax (GST/MRP/Red) + Adv Tax (0.1%)
         $result = $query->select(DB::raw("
             COALESCE(SUM(
                 CASE
+                    WHEN (COALESCE(purchase_items.boxes_qty, 0) > 0 OR COALESCE(purchase_items.loose_qty, 0) > 0)
+                    THEN (COALESCE(purchase_items.boxes_qty, 0) * COALESCE(NULLIF(purchase_items.pieces_per_box, 0), 1)) + COALESCE(purchase_items.loose_qty, 0)
                     WHEN LOWER(purchase_items.unit) IN ('carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl')
                     THEN purchase_items.qty * COALESCE(NULLIF(purchase_items.pieces_per_box, 0), 1)
                     WHEN LOWER(purchase_items.unit) IN ('gm', 'g')
@@ -4323,14 +4359,31 @@ class ReportingController extends Controller
             COALESCE(SUM(
                 (
                     GREATEST(0, COALESCE(NULLIF(purchase_items.trade_value, 0), purchase_items.price * purchase_items.qty)
-                        - COALESCE(NULLIF(purchase_items.our_disc_amount, 0),
-                            CASE
-                                WHEN COALESCE(purchase_items.customer_disc_amount, 0) > 0
-                                THEN GREATEST(0, COALESCE(purchase_items.item_discount, 0) - purchase_items.customer_disc_amount)
-                                ELSE COALESCE(purchase_items.item_discount, 0)
-                            END, 0))
+                        - CASE
+                            WHEN COALESCE(purchase_items.our_disc_amount, 0) > 0 THEN purchase_items.our_disc_amount
+                            WHEN COALESCE(purchase_items.customer_disc_amount, 0) <= 0
+                                 AND (purchase_items.custom_disc_breakdown IS NULL OR purchase_items.custom_disc_breakdown = '' OR purchase_items.custom_disc_breakdown = '[]')
+                            THEN COALESCE(purchase_items.item_discount, 0)
+                            ELSE 0
+                          END
+                    )
                     + COALESCE(NULLIF(purchase_items.sales_tax_on_retail, 0), NULLIF(purchase_items.sales_tax_on_trade, 0), purchase_items.gst_amount, 0)
-                ) * (1 + (COALESCE(purchases.wht_percent, 0) / 100))
+                )
+                + CASE
+                    WHEN COALESCE(purchase_items.wht_amount, 0) > 0 THEN purchase_items.wht_amount
+                    ELSE (
+                        GREATEST(0, COALESCE(NULLIF(purchase_items.trade_value, 0), purchase_items.price * purchase_items.qty)
+                            - CASE
+                                WHEN COALESCE(purchase_items.our_disc_amount, 0) > 0 THEN purchase_items.our_disc_amount
+                                WHEN COALESCE(purchase_items.customer_disc_amount, 0) <= 0
+                                     AND (purchase_items.custom_disc_breakdown IS NULL OR purchase_items.custom_disc_breakdown = '' OR purchase_items.custom_disc_breakdown = '[]')
+                                THEN COALESCE(purchase_items.item_discount, 0)
+                                ELSE 0
+                              END
+                        )
+                        + COALESCE(NULLIF(purchase_items.sales_tax_on_retail, 0), NULLIF(purchase_items.sales_tax_on_trade, 0), purchase_items.gst_amount, 0)
+                    ) * (COALESCE(NULLIF(purchase_items.wht_percent, 0), purchases.wht_percent, 0) / 100.0)
+                  END
             ), 0) as total_net_amount
         "))->first();
 
