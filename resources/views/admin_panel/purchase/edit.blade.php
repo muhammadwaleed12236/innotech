@@ -695,6 +695,7 @@
         <form id="purchaseForm" action="{{ route('purchase.update', $purchase->id) }}" method="POST" autocomplete="off">
             @csrf
             @method('PUT')
+            <input type="hidden" id="action" name="action" value="{{ $purchase->status_purchase === 'draft' ? 'save_only' : 'update' }}">
 
             {{-- ============================ PAGE HEADER ============================ --}}
             <div class="sale-header">
@@ -711,12 +712,18 @@
                     </div>
                 </div>
 
-                {{-- Header Right: Invoice No, Bill No & Date --}}
+                {{-- Header Right: Invoice No, FBR Inv #, Vendor Ref # & Date --}}
                 <div class="d-flex align-items-center gap-3 flex-wrap">
                     {{-- System Inv # --}}
                     <div class="d-flex align-items-center gap-2">
                         <label class="field-label mb-0 fw-bold text-secondary">Inv #:</label>
                         <input type="text" class="form-control text-center fw-bold input-readonly" name="invoice_no" value="{{ $purchase->invoice_no }}" readonly style="width: 140px; height: 38px;">
+                    </div>
+
+                    {{-- FBR Invoice # --}}
+                    <div class="d-flex align-items-center gap-2">
+                        <label class="field-label mb-0 fw-bold text-secondary">FBR Inv #:</label>
+                        <input type="text" class="form-control text-center fw-bold" name="fbr_invoice_number" placeholder="FBR Invoice #" value="{{ $purchase->fbr_invoice_number }}" style="width: 160px; height: 38px;">
                     </div>
 
                     {{-- Vendor Ref # --}}
@@ -811,9 +818,11 @@
                                 </option>
                             @endforeach
                         </select>
+                        <input type="hidden" name="header_warehouse_id" id="headerWarehouseId" value="{{ $purchase->warehouse_id }}">
                     </div>
                     @else
                         <input type="hidden" name="warehouse_id" id="warehouseSelect" value="{{ $purchase->warehouse_id ?? $userWarehouseId }}">
+                        <input type="hidden" name="header_warehouse_id" id="headerWarehouseId" value="{{ $purchase->warehouse_id ?? $userWarehouseId }}">
                     @endif
 
                     {{-- Previous Balance --}}
@@ -900,11 +909,25 @@
                                     $tValItem = (float)($item->trade_value ?: ($item->price * $displayQty));
                                     $rValItem = (float)($item->retail_value ?: (($item->retail_price ?: ($item->product->retail_price ?: $item->price)) * $displayQty));
                                     $curTradePrice = (float)$item->price;
-                                    $curRetPrice = (float)($item->retail_price ?: ($item->product->retail_price ?: ($item->product->sale_price_per_piece ?: 0)));
+                                    $fallbackRetPiece = (float)($item->product->retail_price ?: ($item->product->sale_price_per_piece ?: 0));
+                                    $curRetPrice = (float)($item->retail_price > 0
+                                        ? $item->retail_price
+                                        : ($isCtn ? ($item->product->retail_price_per_box ?: ($fallbackRetPiece * $ppb)) : $fallbackRetPiece));
+                                    $pPricePiece = $isCtn && $ppb > 0 ? round($curTradePrice / $ppb, 4) : $curTradePrice;
+                                    $pPriceBox = $isCtn ? $curTradePrice : round($curTradePrice * $ppb, 4);
+                                    $rPricePiece = $isCtn && $ppb > 0 ? round($curRetPrice / $ppb, 4) : $curRetPrice;
+                                    $rPriceBox = $isCtn ? $curRetPrice : round($curRetPrice * $ppb, 4);
+                                    $unitBtnClass = $isCtn ? 'btn-outline-success' : (in_array($uVal, ['kg', 'gm', 'g']) ? 'btn-outline-primary' : 'btn-outline-info');
                                     $dPct = $tValItem > 0 ? ($item->item_discount / $tValItem) * 100 : 0;
                                     $isThirdItem = (bool)($item->is_third_schedule ?? ($item->product->is_third_schedule ?? false));
                                 @endphp
-                                <tr data-sizemode="{{ $sizeMode }}" data-pieces_per_m2="{{ $item->pieces_per_m2 }}">
+                                <tr data-sizemode="{{ $sizeMode }}"
+                                    data-pieces_per_m2="{{ $item->pieces_per_m2 }}"
+                                    data-pieces_per_box="{{ $ppb }}"
+                                    data-p_price_piece="{{ $pPricePiece }}"
+                                    data-p_price_box="{{ $pPriceBox }}"
+                                    data-r_price_piece="{{ $rPricePiece }}"
+                                    data-r_price_box="{{ $rPriceBox }}">
                                     <td class="row-index-cell text-center">{{ $loop->iteration }}</td>
                                     <td>
                                         <select class="form-select product-select2" name="product_id[]">
@@ -953,7 +976,7 @@
                                         </div>
                                     </td>
                                     <td class="text-center align-middle">
-                                        <button type="button" class="btn btn-sm btn-outline-info fw-bold unit-toggle-btn w-100" data-unit="{{ $unitName }}" style="height:30px; border:none; border-radius:0; font-size:11px;" title="Click to toggle (Carton / Pcs)">{{ $unitName }}</button>
+                                        <button type="button" class="btn btn-sm {{ $unitBtnClass }} fw-bold unit-toggle-btn w-100" data-unit="{{ $unitName }}" style="height:30px; border:none; border-radius:0; font-size:11px;" title="Click to toggle (Carton / Pcs)">{{ $unitName }}</button>
                                     </td>
                                     <td>
                                         <input type="number" step="any" min="0.0001" name="qty[]" class="form-control text-center main-qty-input fw-bold" value="{{ $displayQty }}" placeholder="Qty">
@@ -1086,7 +1109,7 @@
                                     <input type="number" step="0.01" class="form-control text-end fw-bold" id="billDiscount" name="discount" value="{{ (float)$purchase->discount }}" placeholder="0">
                                     <span class="input-group-text bg-light small fw-bold">Rs</span>
                                 </div>
-                                <input type="hidden" id="discountInput" name="discount" value="{{ (float)$purchase->discount }}">
+                                <input type="hidden" id="discountInput" name="discount_amt" value="{{ (float)$purchase->discount }}">
                                 <input type="hidden" id="billDiscountPct" name="discount_percent" value="0">
                             </div>
                         </div>
@@ -1143,6 +1166,12 @@
                     <span class="d-none" id="tBreakWht">0.00</span>
                     <span class="d-none" id="tBreakFreight">0.00</span>
                     <span class="d-none" id="tBreakDisc">0.00</span>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mt-1 px-1">
+                    <small class="text-muted" style="font-size: 11px;">
+                        <i class="fas fa-keyboard text-primary me-1"></i> <strong>Excel Navigation:</strong> Press <kbd>Enter</kbd> to move from Qty &rarr; Retail &rarr; Trade &rarr; Disc%. On the last cell, <kbd>Enter</kbd> automatically creates a new row!
+                    </small>
                 </div>
             </div>
 
@@ -1265,13 +1294,22 @@
                         </div>
 
                         {{-- Action Buttons --}}
-                        <div class="mt-3 pt-2 border-top d-flex justify-content-end gap-2">
+                        <div class="mt-3 pt-2 border-top d-flex justify-content-end gap-2 flex-wrap">
                             <a href="{{ route('Purchase.home') }}" class="btn btn-outline-secondary fw-bold px-3">
                                 <i class="fas fa-arrow-left me-1"></i> Cancel
                             </a>
-                            <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm" id="btnUpdatePurchase">
-                                <i class="fas fa-save me-1"></i> Update Purchase
-                            </button>
+                            @if($purchase->status_purchase === 'draft')
+                                <button type="submit" class="btn btn-outline-primary fw-bold px-4" id="btnSaveDraftEdit">
+                                    <i class="fas fa-save me-1"></i> Save Draft
+                                </button>
+                                <button type="button" class="btn btn-success fw-bold px-4 shadow-sm" id="btnConfirmEdit">
+                                    <i class="fas fa-check-circle me-1"></i> Confirm Purchase
+                                </button>
+                            @else
+                                <button type="submit" class="btn btn-success fw-bold px-4 shadow-sm" id="btnUpdatePurchase">
+                                    <i class="fas fa-save me-1"></i> Update Purchase
+                                </button>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -1632,6 +1670,10 @@
             });
 
             // Vendor Select Logic & Modal Population
+            const originalVendorId = @json($purchase->vendor_id);
+            const isDraftPurchase = @json($purchase->status_purchase === 'draft');
+            const origPurchaseNetEffect = {{ (float)$purchase->net_amount - (float)$purchase->paid_amount }};
+
             $('#vendorSelect').on('change', function() {
                 const vendorId = $(this).val();
                 if (!vendorId) {
@@ -1668,9 +1710,12 @@
                 $('#modalVdCnic').text(cnic);
                 $('#modalVdAddress').text(address);
 
-                // Fetch Vendor Info & Ledger
+                // Fetch Vendor Info & Ledger (exclude current approved invoice's net effect to avoid double-counting)
                 $.get(`/vendor/${vendorId}/ledger-json`, function(data) {
-                    const prevBal = parseFloat(data.current_balance) || 0;
+                    let prevBal = parseFloat(data.current_balance) || 0;
+                    if (!isDraftPurchase && originalVendorId && String(vendorId) === String(originalVendorId)) {
+                        prevBal = prevBal - origPurchaseNetEffect;
+                    }
                     $('#vbPrevBal').text(prevBal.toFixed(2));
                     $('#modalVdPrevBal').text(prevBal.toFixed(2));
                     $('#tPrev').text(prevBal.toFixed(2));
@@ -1781,7 +1826,7 @@
                         </div>
                     </td>
                     <td class="text-center align-middle">
-                        <button type="button" class="btn btn-sm btn-outline-info fw-bold unit-toggle-btn w-100" data-unit="Carton" style="height:30px; border:none; border-radius:0; font-size:11px;" title="Click to toggle (Carton / Pcs)">Carton</button>
+                        <button type="button" class="btn btn-sm btn-outline-info fw-bold unit-toggle-btn w-100" data-unit="Pcs" style="height:30px; border:none; border-radius:0; font-size:11px;" title="Click to toggle (Carton / Pcs)">Pcs</button>
                     </td>
                     <td>
                         <input type="number" step="any" min="0.01" name="qty[]" class="form-control text-center main-qty-input fw-bold" value="1" placeholder="Qty">
@@ -2087,6 +2132,7 @@
             // Remove Row
             $('#warehouseSelect').on('change', function() {
                 const newWh = $(this).val();
+                $('#headerWarehouseId').val(newWh);
                 $('.row-warehouse-select').val(newWh);
             });
 
@@ -2107,7 +2153,9 @@
                 let currentUnit = $btn.attr('data-unit') || 'Pcs';
                 const packQty = parseFloat($row.find('.hidden-pieces-per-box').val()) || parseFloat($row.data('pieces_per_box')) || 1;
                 const $priceInp = $row.find('.price');
+                const $retInp = $row.find('.retail-price-input');
                 const curPrice = parseFloat($priceInp.val()) || 0;
+                const curRet = parseFloat($retInp.val()) || 0;
 
                 const isCartonMode = (['by_cartons', 'by_bandal'].includes(sizeMode) || packQty > 1);
 
@@ -2120,10 +2168,10 @@
                             .attr('data-unit', 'Pcs');
                         $row.find('.unit-input-val').val('Pcs');
 
-                        if (packQty > 1 && curPrice > 0) {
-                            let piecePrice = curPrice / packQty;
-                            $priceInp.val(piecePrice % 1 === 0 ? piecePrice : piecePrice.toFixed(2));
-                        }
+                        const pPiece = parseFloat($row.data('p_price_piece')) || (packQty > 1 && curPrice > 0 ? curPrice / packQty : curPrice);
+                        const rPiece = parseFloat($row.data('r_price_piece')) || (packQty > 1 && curRet > 0 ? curRet / packQty : curRet);
+                        if (curPrice > 0) $priceInp.val(pPiece.toFixed(2));
+                        if (curRet > 0) $retInp.val(rPiece.toFixed(2));
                     } else {
                         currentUnit = (sizeMode === 'by_bandal') ? 'Bundal' : 'Carton';
                         $btn.text(currentUnit)
@@ -2132,10 +2180,10 @@
                             .attr('data-unit', currentUnit);
                         $row.find('.unit-input-val').val(currentUnit);
 
-                        if (packQty > 1 && curPrice > 0) {
-                            let cartonPrice = curPrice * packQty;
-                            $priceInp.val(cartonPrice % 1 === 0 ? cartonPrice : cartonPrice.toFixed(2));
-                        }
+                        const pBox = parseFloat($row.data('p_price_box')) || (packQty > 1 && curPrice > 0 ? curPrice * packQty : curPrice);
+                        const rBox = parseFloat($row.data('r_price_box')) || (packQty > 1 && curRet > 0 ? curRet * packQty : curRet);
+                        if (curPrice > 0) $priceInp.val(pBox.toFixed(2));
+                        if (curRet > 0) $retInp.val(rBox.toFixed(2));
                     }
                     recalcRow($row);
                     recalcAll();
@@ -2575,15 +2623,22 @@
             // Payment rows logic
             $('#btnAddPayment').on('click', function() {
                 const row = `
-                <div class="d-flex gap-2 align-items-center mb-2 payment-row flex-wrap">
-                    <select class="form-select rv-account" name="payment_account_id[]" style="max-width: 320px; flex: 1;">
-                        <option value="" selected disabled>Select Account</option>
-                        @foreach ($accounts as $acc)
-                            <option value="{{ $acc->id }}">{{ $acc->title }}</option>
-                        @endforeach
-                    </select>
-                    <input type="number" class="form-control text-end payment-amount fw-bold" name="payment_amount[]" placeholder="Amount" style="width:140px" step="0.01">
-                    <button type="button" class="btn btn-outline-danger remove-payment" title="Remove"><i class="fas fa-trash"></i></button>
+                <div class="d-flex gap-2 align-items-center mb-2 payment-row">
+                    <div class="flex-grow-1">
+                        <select class="form-select form-select-sm rv-account fw-semibold" name="payment_account_id[]">
+                            <option value="">-- Select Account --</option>
+                            @foreach ($accounts as $acc)
+                                <option value="{{ $acc->id }}">{{ $acc->title }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="input-group input-group-sm" style="width: 170px;">
+                        <span class="input-group-text bg-light fw-bold text-muted">Rs</span>
+                        <input type="number" step="0.01" class="form-control text-end fw-bold payment-amount" name="payment_amount[]" placeholder="0.00" value="0">
+                    </div>
+                    <button type="button" class="btn btn-outline-danger btn-sm px-2 remove-payment" title="Remove Account">
+                        <i class="fas fa-times"></i>
+                    </button>
                 </div>`;
                 $('#paymentWrapper').append(row);
             });
@@ -2603,6 +2658,7 @@
                     total += parseFloat($(this).val()) || 0;
                 });
                 $('#totalPaid').text(total.toFixed(2));
+                $('#tPaidSummary').text(total.toFixed(2));
                 recalcAll();
             }
 
@@ -2610,8 +2666,49 @@
                 recalcAll();
             }
 
+            // Draft Save vs Confirm buttons on Edit
+            $('#btnSaveDraftEdit').on('click', function() {
+                $('#action').val('save_only');
+            });
+
+            $('#btnConfirmEdit').on('click', function(e) {
+                e.preventDefault();
+                Swal.fire({
+                    title: 'Confirm Purchase?',
+                    text: 'This will finalize the purchase, add stock, and post vendor & account ledgers.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#16A34A',
+                    cancelButtonColor: '#64748B',
+                    confirmButtonText: 'Yes, Confirm Purchase!'
+                }).then((result) => {
+                    if (result.isConfirmed) {
+                        $('#action').val('confirm');
+                        $('#purchaseForm').submit();
+                    }
+                });
+            });
+
             $('#purchaseForm').on('submit', function(e) {
                 normalizeDiscountInput();
+
+                @if(auth()->user()->isSuperAdmin())
+                const selectedBranch = $('#branchSelect').val();
+                if (!selectedBranch) {
+                    e.preventDefault();
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'warning',
+                            title: 'Branch Required',
+                            text: 'Please select a branch before saving this purchase.'
+                        });
+                    } else {
+                        alert('Please select a branch before saving this purchase.');
+                    }
+                    $('#branchSelect').focus();
+                    return false;
+                }
+                @endif
 
                 let hasPaymentError = false;
                 let totalPaid = 0;

@@ -965,6 +965,8 @@ class ProductController extends Controller
             $salePricePerPiece, $salePricePerBox, $purchasePricePerPiece, $purchasePricePerBox, &$product) {
 
             $variants = [];
+            $saleDiscountPercent = (float) ($request->sale_discount_percent ?? 0);
+            $purchaseDiscountPercent = (float) ($request->purchase_discount_percent ?? 0);
             if ($request->has('variant_name')) {
                 $names = $request->variant_name;
                 $sizes = $request->variant_size;
@@ -1166,27 +1168,39 @@ class ProductController extends Controller
                 ]);
             }
 
-            // Create Warehouse Stock
-            WarehouseStock::create([
-                'warehouse_id' => $targetWh->id,
-                'product_id' => $product->id,
-                'quantity' => 0,
-                'total_pieces' => 0,
-                'remarks' => 'Product Created',
-            ]);
+            // Calculate initial stock from batch quantities or serials if variant stock was 0
+            $effectiveStockQty = (float) $totalStockQty;
+            $batchSum = 0.0;
+            if ($product->tracking_type === 'batch') {
+                $batchNos = (array) $request->input('batch_no', []);
+                $batchMfgs = (array) $request->input('batch_mfg_date', []);
+                $batchExps = (array) $request->input('batch_expiry_date', []);
+                $batchQtys = (array) $request->input('batch_qty', []);
 
-            // Log Stock Movement (Initial)
-            if ($totalStockQty > 0) {
-                StockMovement::create([
-                    'product_id' => $product->id,
-                    'type' => 'adjustment',
-                    'qty' => $totalStockQty,
-                    'ref_type' => 'INIT',
-                    'note' => 'Initial Stock',
-                ]);
+                $hasAnyBatchRow = false;
+                foreach ($batchNos as $idx => $bNo) {
+                    $bNo = trim((string) $bNo);
+                    $bQty = isset($batchQtys[$idx]) && $batchQtys[$idx] !== '' ? (float) $batchQtys[$idx] : 0;
+                    if ($bNo === '' && $bQty <= 0) {
+                        continue;
+                    }
+                    $hasAnyBatchRow = true;
+                    $finalBatchNo = $bNo !== '' ? $bNo : ('BATCH-' . date('Ymd') . '-' . ($idx + 1));
+                    \App\Models\ProductBatch::create([
+                        'product_id' => $product->id,
+                        'warehouse_id' => $targetWh->id,
+                        'batch_no' => $finalBatchNo,
+                        'mfg_date' => !empty($batchMfgs[$idx]) ? $batchMfgs[$idx] : null,
+                        'expiry_date' => !empty($batchExps[$idx]) ? $batchExps[$idx] : null,
+                        'qty' => $bQty,
+                        'cost_price' => $product->purchase_price_per_piece ?? 0,
+                        'remarks' => 'Created with Product',
+                    ]);
+                    $batchSum += $bQty;
+                }
 
-                // Create initial batch if batch product
-                if ($product->tracking_type === 'batch') {
+                // Fallback to legacy single initial_batch_* fields if no batch_no[] rows were posted
+                if (!$hasAnyBatchRow && ($request->filled('initial_batch_no') || $effectiveStockQty > 0)) {
                     $initBatchNo = !empty($request->initial_batch_no) ? trim($request->initial_batch_no) : ('BATCH-' . date('Ymd'));
                     \App\Models\ProductBatch::create([
                         'product_id' => $product->id,
@@ -1194,29 +1208,61 @@ class ProductController extends Controller
                         'batch_no' => $initBatchNo,
                         'mfg_date' => $request->initial_mfg_date ?: null,
                         'expiry_date' => $request->initial_expiry_date ?: null,
-                        'qty' => $totalStockQty,
+                        'qty' => $effectiveStockQty,
                         'cost_price' => $product->purchase_price_per_piece ?? 0,
                         'remarks' => 'Opening Stock Batch',
                     ]);
                 }
 
-                // Create initial serials if serial product
-                if ($product->tracking_type === 'serial' && !empty($request->initial_serials)) {
-                    $serialsRaw = is_array($request->initial_serials) ? $request->initial_serials : preg_split('/[\r\n,]+/', (string)$request->initial_serials);
-                    foreach ($serialsRaw as $sNum) {
-                        $sNum = trim($sNum);
-                        if ($sNum !== '') {
-                            \App\Models\ProductSerial::create([
-                                'product_id' => $product->id,
-                                'warehouse_id' => $targetWh->id,
-                                'serial_number' => $sNum,
-                                'status' => 'available',
-                                'cost_price' => $product->purchase_price_per_piece ?? 0,
-                                'remarks' => 'Opening Stock IMEI',
-                            ]);
-                        }
+                if ($effectiveStockQty <= 0 && $batchSum > 0) {
+                    $effectiveStockQty = $batchSum;
+                }
+            }
+
+            $serialCountAdded = 0;
+            if ($product->tracking_type === 'serial' && !empty($request->initial_serials)) {
+                $serialsRaw = is_array($request->initial_serials)
+                    ? $request->initial_serials
+                    : preg_split('/[\r\n,]+/', (string) $request->initial_serials);
+                foreach ($serialsRaw as $sNum) {
+                    $sNum = trim((string) $sNum);
+                    if ($sNum !== '') {
+                        \App\Models\ProductSerial::firstOrCreate([
+                            'product_id' => $product->id,
+                            'serial_number' => $sNum,
+                        ], [
+                            'warehouse_id' => $targetWh->id,
+                            'status' => 'available',
+                            'cost_price' => $product->purchase_price_per_piece ?? 0,
+                            'remarks' => 'Opening Stock IMEI',
+                        ]);
+                        $serialCountAdded++;
                     }
                 }
+                if ($effectiveStockQty <= 0 && $serialCountAdded > 0) {
+                    $effectiveStockQty = (float) $serialCountAdded;
+                }
+            }
+
+            // Create Warehouse Stock
+            $ppbInit = $piecesPerBox > 0 ? $piecesPerBox : 1;
+            WarehouseStock::create([
+                'warehouse_id' => $targetWh->id,
+                'product_id' => $product->id,
+                'quantity' => $effectiveStockQty > 0 ? round($effectiveStockQty / $ppbInit, 2) : 0,
+                'total_pieces' => $effectiveStockQty,
+                'remarks' => 'Product Created',
+            ]);
+
+            // Log Stock Movement (Initial)
+            if ($effectiveStockQty > 0) {
+                StockMovement::create([
+                    'product_id' => $product->id,
+                    'type' => 'adjustment',
+                    'qty' => $effectiveStockQty,
+                    'ref_type' => 'INIT',
+                    'note' => 'Initial Stock',
+                ]);
             }
 
             // Upload Website Gallery Images
@@ -1421,6 +1467,8 @@ class ProductController extends Controller
             $salePricePerPiece, $purchasePricePerBox) {
 
             $variants = [];
+            $saleDiscountPercent = (float) ($request->sale_discount_percent ?? 0);
+            $purchaseDiscountPercent = (float) ($request->purchase_discount_percent ?? 0);
             if ($request->has('variant_name')) {
                 $names = $request->variant_name;
                 $sizes = $request->variant_size;
@@ -1652,6 +1700,29 @@ class ProductController extends Controller
                 }
             }
 
+            // Sync newly added Serials / IMEIs when tracking_type is 'serial'
+            if ($newTrackingType === 'serial' && !empty($request->initial_serials)) {
+                $targetWh = \App\Models\Warehouse::orderBy('id')->first();
+                $whId = $targetWh ? $targetWh->id : 1;
+                $serialsRaw = is_array($request->initial_serials)
+                    ? $request->initial_serials
+                    : preg_split('/[\r\n,]+/', (string) $request->initial_serials);
+                foreach ($serialsRaw as $sNum) {
+                    $sNum = trim((string) $sNum);
+                    if ($sNum !== '') {
+                        \App\Models\ProductSerial::firstOrCreate([
+                            'product_id' => $id,
+                            'serial_number' => $sNum,
+                        ], [
+                            'warehouse_id' => $whId,
+                            'status' => 'available',
+                            'cost_price' => $purchasePricePerPiece,
+                            'remarks' => 'Added via Product Edit',
+                        ]);
+                    }
+                }
+            }
+
             // BOM re-save logic removed as table does not exist
             // DB::table('product_boms')->where('product_id', $id)->delete();
 
@@ -1684,9 +1755,9 @@ class ProductController extends Controller
 
             if ($warehouseStock) {
                 $hasInit = \App\Models\StockMovement::where('product_id', $id)->where('ref_type', 'INIT')->exists();
-                $initQty = \App\Models\StockMovement::where('product_id', $id)->where('ref_type', 'INIT')->sum('qty');
+                $initQty = (float) \App\Models\StockMovement::where('product_id', $id)->where('ref_type', 'INIT')->sum('qty');
                 
-                $oldInitial = $hasInit ? $initQty : $warehouseStock->total_pieces;
+                $oldInitial = $hasInit ? $initQty : 0;
                 $delta = $totalStockQty - $oldInitial;
 
                 if ($delta != 0) {
@@ -1703,6 +1774,22 @@ class ProductController extends Controller
 
                 $warehouseStock->quantity = round($warehouseStock->total_pieces / $ppb, 2);
                 $warehouseStock->save();
+            } elseif ($totalStockQty > 0) {
+                $targetWh = \App\Models\Warehouse::orderBy('id')->first();
+                \App\Models\WarehouseStock::create([
+                    'warehouse_id' => $targetWh ? $targetWh->id : 1,
+                    'product_id' => $id,
+                    'total_pieces' => $totalStockQty,
+                    'quantity' => round($totalStockQty / $ppb, 2),
+                    'remarks' => 'Initial Stock Added on Edit',
+                ]);
+                \App\Models\StockMovement::create([
+                    'product_id' => $id,
+                    'type' => 'adjustment',
+                    'qty' => $totalStockQty,
+                    'ref_type' => 'INIT',
+                    'note' => 'Initial stock added on edit',
+                ]);
             }
 
             // Manual stock adjustment (extra on top)
@@ -1962,8 +2049,9 @@ class ProductController extends Controller
         // Variants prices are stored and edited as per-piece (1 PCS) prices. Carton prices are computed live on page.
 
         $batches = \App\Models\ProductBatch::where('product_id', $product->id)->orderBy('id')->get();
+        $serials = \App\Models\ProductSerial::where('product_id', $product->id)->orderBy('id')->get();
 
-        return view('admin_panel.product.edit', compact('product', 'categories', 'subcategories', 'brands', 'variants', 'taxTypes', 'batches'));
+        return view('admin_panel.product.edit', compact('product', 'categories', 'subcategories', 'brands', 'variants', 'taxTypes', 'batches', 'serials'));
     }
 
     // ===== Barcode view =====

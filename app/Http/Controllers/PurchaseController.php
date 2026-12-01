@@ -490,69 +490,212 @@ class PurchaseController extends Controller
         return redirect()->route('Purchase.home')->with('success', 'Quick Purchase saved successfully!');
     }
 
+    /**
+     * Calculate exact base-unit (pieces / kg) quantity for a PurchaseItem.
+     */
+    private function calculateItemBaseQty(PurchaseItem $item): float
+    {
+        $convFactor = 1.0;
+        $unit = strtolower(trim($item->unit ?? ''));
+
+        if (!empty($item->color)) {
+            $itemColor = $item->color;
+            $b64Decoded = base64_decode($itemColor, true);
+            $json = $b64Decoded !== false ? json_decode($b64Decoded, true) : null;
+            if (!is_array($json)) {
+                $json = json_decode($itemColor, true);
+            }
+            if (is_array($json)) {
+                if (isset($json['conv_factor']) && (float) $json['conv_factor'] > 0) {
+                    $convFactor = (float) $json['conv_factor'];
+                }
+                if (empty($unit) && isset($json['unit'])) {
+                    $unit = strtolower(trim($json['unit']));
+                }
+            }
+        }
+
+        $ppb = (float) ($item->pieces_per_box > 0 ? $item->pieces_per_box : ($item->product->pieces_per_box ?? 1));
+        if ($ppb <= 0) {
+            $ppb = 1.0;
+        }
+
+        $isPiece = in_array($unit, ['pcs', 'pc', 'piece', 'pieces']);
+        $isCarton = in_array($unit, ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl'])
+            || (!$isPiece && in_array($item->size_mode, ['by_cartons', 'by_bandal']));
+
+        if (in_array($unit, ['gm', 'g', 'gram', 'grams'])) {
+            return ((float) $item->qty) / 1000.0;
+        }
+
+        if ($isPiece) {
+            return (float) $item->qty;
+        }
+
+        if ($isCarton) {
+            if ($item->boxes_qty > 0 || $item->loose_qty > 0) {
+                $boxes = (int) $item->boxes_qty;
+                $loose = (int) $item->loose_qty;
+            } else {
+                [$boxes, $loose] = self::parseCartonQty($item->qty);
+            }
+            return ($boxes * $ppb) + $loose;
+        }
+
+        return ((float) $item->qty) * $convFactor;
+    }
+
+    /**
+     * Apply ProductBatch qty & ProductSerial creation for an approved PurchaseItem.
+     */
+    private function applyBatchAndSerialForItem(PurchaseItem $item, float $baseQty, int $itemWarehouseId): void
+    {
+        $batchId = null;
+        if (!empty($item->batch_no)) {
+            $batch = \App\Models\ProductBatch::firstOrCreate([
+                'product_id' => $item->product_id,
+                'warehouse_id' => $itemWarehouseId,
+                'batch_no' => $item->batch_no,
+            ], [
+                'cost_price' => $item->price,
+                'mfg_date' => $item->mfg_date,
+                'expiry_date' => $item->exp_date,
+                'qty' => 0,
+            ]);
+            if (!empty($item->mfg_date) && empty($batch->mfg_date)) {
+                $batch->mfg_date = $item->mfg_date;
+            }
+            if (!empty($item->exp_date) && empty($batch->expiry_date)) {
+                $batch->expiry_date = $item->exp_date;
+            }
+            $batch->increment('qty', $baseQty);
+            $batch->save();
+            $batchId = $batch->id;
+            $item->update(['batch_id' => $batchId]);
+
+            $pRec = Product::find($item->product_id);
+            if ($pRec && empty($pRec->tracking_type)) {
+                $pRec->update(['tracking_type' => 'batch']);
+            }
+        } elseif (!empty($item->serials) && count((array) $item->serials) > 0) {
+            $pRec = Product::find($item->product_id);
+            if ($pRec && empty($pRec->tracking_type)) {
+                $pRec->update(['tracking_type' => 'serial']);
+            }
+        } else {
+            $pRec = Product::find($item->product_id);
+            if ($pRec && empty($pRec->tracking_type)) {
+                $pRec->update(['tracking_type' => 'simple']);
+            }
+        }
+
+        $serialsList = is_array($item->serials)
+            ? $item->serials
+            : (is_string($item->serials) ? json_decode($item->serials, true) : []);
+        if (is_array($serialsList) && count($serialsList) > 0) {
+            foreach ($serialsList as $sNum) {
+                $sNum = trim((string) $sNum);
+                if ($sNum !== '') {
+                    \App\Models\ProductSerial::updateOrCreate([
+                        'product_id' => $item->product_id,
+                        'serial_number' => $sNum,
+                    ], [
+                        'warehouse_id' => $itemWarehouseId,
+                        'batch_id' => $batchId,
+                        'status' => 'available',
+                        'cost_price' => $item->price,
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Reverse ProductBatch qty & available ProductSerial entries for a rolled-back/deleted PurchaseItem.
+     */
+    private function reverseBatchAndSerialForItem(PurchaseItem $item, float $baseQty, int $itemWarehouseId): void
+    {
+        $batch = null;
+        if (!empty($item->batch_id)) {
+            $batch = \App\Models\ProductBatch::find($item->batch_id);
+        } elseif (!empty($item->batch_no)) {
+            $batch = \App\Models\ProductBatch::where('product_id', $item->product_id)
+                ->where('warehouse_id', $itemWarehouseId)
+                ->where('batch_no', $item->batch_no)
+                ->first();
+        }
+        if ($batch) {
+            $batch->qty = max(0, (float) $batch->qty - $baseQty);
+            $batch->save();
+        }
+
+        $serialsList = is_array($item->serials)
+            ? $item->serials
+            : (is_string($item->serials) ? json_decode($item->serials, true) : []);
+        if (is_array($serialsList) && count($serialsList) > 0) {
+            $cleaned = array_values(array_filter(array_map(fn ($s) => trim((string) $s), $serialsList)));
+            if (!empty($cleaned)) {
+                \App\Models\ProductSerial::where('product_id', $item->product_id)
+                    ->where('status', 'available')
+                    ->whereIn('serial_number', $cleaned)
+                    ->delete();
+            }
+        }
+    }
+
+    /**
+     * Synchronize VendorLedger closing balance from authoritative JournalEntry balance.
+     */
+    private function syncVendorLedgerBalance(?int $vendorId): void
+    {
+        if (!$vendorId) {
+            return;
+        }
+        $balanceService = app(\App\Services\BalanceService::class);
+        $currentVendorBalance = $balanceService->getVendorBalance($vendorId);
+        $vendorLedger = VendorLedger::where('vendor_id', $vendorId)->orderBy('id', 'desc')->first();
+        if ($vendorLedger) {
+            $vendorLedger->closing_balance = $currentVendorBalance;
+            $vendorLedger->save();
+        } else {
+            VendorLedger::create([
+                'vendor_id' => $vendorId,
+                'admin_or_user_id' => auth()->id() ?? 1,
+                'previous_balance' => 0,
+                'opening_balance' => 0,
+                'closing_balance' => $currentVendorBalance,
+            ]);
+        }
+    }
+
+    /**
+     * Find vouchers associated with a Purchase invoice.
+     */
+    private function findPurchaseVoucher(Purchase $purchase, string $prefix, ?int $vendorId = null)
+    {
+        $query = \App\Models\VoucherMaster::where('remarks', $prefix . "#{$purchase->invoice_no}");
+        if ($vendorId) {
+            $scoped = (clone $query)->where('party_id', $vendorId)->orderBy('id', 'desc')->first();
+            if ($scoped) {
+                return $scoped;
+            }
+        }
+        return $query->orderBy('id', 'desc')->first();
+    }
+
     private function approvePurchase(Purchase $purchase)
     {
-        // 1. Stock Movements & Warehouse Stock
-        // We need to re-iterate items because we need product_id and qty
-        // But the previous logic used $validated arrays which might process duplicates or specific logic.
-        // However, since the PurchaseItems are already saved in DB for 'draft' or 'new',
-        // we should rely on the SAVED items for approval to ensure consistency.
-
         $branchId = $purchase->branch_id;
         $warehouseId = $purchase->warehouse_id;
 
-        // Check for Gatepass link (if linked, no stock movement needed usually, logic from store method)
         $hasGatepass = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->exists();
 
         if (! $hasGatepass) {
             $movRows = [];
             foreach ($purchase->items as $item) {
                 $itemWarehouseId = (int) ($item->warehouse_id ?: $warehouseId);
-                // Determine conversion factor and unit
-                $convFactor = 1;
-                $unit = strtolower(trim($item->unit ?? ''));
-                if (!empty($item->color)) {
-                    $itemColor = $item->color;
-                    $b64Decoded = base64_decode($itemColor, true);
-                    $json = $b64Decoded !== false ? json_decode($b64Decoded, true) : null;
-                    if (!is_array($json)) {
-                        $json = json_decode($itemColor, true);
-                    }
-                    if (is_array($json)) {
-                        if (isset($json['conv_factor']) && (float)$json['conv_factor'] > 0) {
-                            $convFactor = (float) $json['conv_factor'];
-                        }
-                        if (empty($unit) && isset($json['unit'])) {
-                            $unit = strtolower(trim($json['unit']));
-                        }
-                    }
-                }
+                $baseQty = $this->calculateItemBaseQty($item);
 
-                $ppb = (float) ($item->pieces_per_box > 0 ? $item->pieces_per_box : ($item->product->pieces_per_box ?? 1));
-                if ($ppb <= 0) $ppb = 1;
-
-                $isPiece = in_array($unit, ['pcs', 'pc', 'piece']);
-                $isCarton = in_array($unit, ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl']) || (!$isPiece && in_array($item->size_mode, ['by_cartons', 'by_bandal']));
-
-                if ($unit === 'gm' || $unit === 'g' || $unit === 'gram' || $unit === 'grams') {
-                    $baseQty = ((float) $item->qty) / 1000.0;
-                } elseif ($isPiece) {
-                    // Pieces purchased: qty is directly pieces
-                    $baseQty = (float) $item->qty;
-                } elseif ($isCarton) {
-                    // Full carton / carton.loose purchased: convert cartons to pieces for warehouse_stocks and stock_movements
-                    if ($item->boxes_qty > 0 || $item->loose_qty > 0) {
-                        $boxes = (int) $item->boxes_qty;
-                        $loose = (int) $item->loose_qty;
-                    } else {
-                        [$boxes, $loose] = self::parseCartonQty($item->qty);
-                    }
-                    $baseQty = ($boxes * $ppb) + $loose;
-                } else {
-                    $baseQty = ((float) $item->qty) * $convFactor;
-                }
-
-                // movements (+)
                 $movRows[] = [
                     'product_id' => $item->product_id,
                     'type' => 'in',
@@ -563,70 +706,9 @@ class PurchaseController extends Controller
                     'created_at' => now(),
                     'updated_at' => now(),
                 ];
-                // stocks
+
                 $this->upsertStocks($item->product_id, +$baseQty, $branchId, $itemWarehouseId);
-
-                // Process Batch Creation/Stock
-                $batchId = null;
-                if (!empty($item->batch_no)) {
-                    $batch = \App\Models\ProductBatch::firstOrCreate([
-                        'product_id' => $item->product_id,
-                        'warehouse_id' => $itemWarehouseId,
-                        'batch_no' => $item->batch_no,
-                    ], [
-                        'cost_price' => $item->price,
-                        'mfg_date' => $item->mfg_date,
-                        'expiry_date' => $item->exp_date,
-                        'qty' => 0,
-                    ]);
-                    if (!empty($item->mfg_date) && empty($batch->mfg_date)) {
-                        $batch->mfg_date = $item->mfg_date;
-                    }
-                    if (!empty($item->exp_date) && empty($batch->expiry_date)) {
-                        $batch->expiry_date = $item->exp_date;
-                    }
-                    $batch->increment('qty', $baseQty);
-                    $batch->save();
-                    $batchId = $batch->id;
-                    $item->update(['batch_id' => $batchId]);
-
-                    // Set product nature to batch if not set
-                    $pRec = \App\Models\Product::find($item->product_id);
-                    if ($pRec && empty($pRec->tracking_type)) {
-                        $pRec->update(['tracking_type' => 'batch']);
-                    }
-                } elseif (!empty($item->serials) && count((array)$item->serials) > 0) {
-                    // Set product nature to serial if not set
-                    $pRec = \App\Models\Product::find($item->product_id);
-                    if ($pRec && empty($pRec->tracking_type)) {
-                        $pRec->update(['tracking_type' => 'serial']);
-                    }
-                } else {
-                    // Lock product nature to simple if not set
-                    $pRec = \App\Models\Product::find($item->product_id);
-                    if ($pRec && empty($pRec->tracking_type)) {
-                        $pRec->update(['tracking_type' => 'simple']);
-                    }
-                }
-
-                // Process Serial / IMEI Numbers Creation
-                $serialsList = is_array($item->serials) ? $item->serials : (is_string($item->serials) ? json_decode($item->serials, true) : []);
-                if (is_array($serialsList) && count($serialsList) > 0) {
-                    foreach ($serialsList as $sNum) {
-                        $sNum = trim($sNum);
-                        if ($sNum !== '') {
-                            \App\Models\ProductSerial::updateOrCreate([
-                                'product_id' => $item->product_id,
-                                'serial_number' => $sNum,
-                            ], [
-                                'warehouse_id' => $itemWarehouseId,
-                                'batch_id' => $batchId,
-                                'status' => 'available',
-                                'cost_price' => $item->price,
-                            ]);
-                        }
-                    }
-                }
+                $this->applyBatchAndSerialForItem($item, $baseQty, $itemWarehouseId);
             }
 
             if (! empty($movRows)) {
@@ -653,23 +735,7 @@ class PurchaseController extends Controller
         // 3. Accounting
         try {
             $transactionService = app(\App\Services\TransactionService::class);
-
-            // A. Create Purchase Voucher
             $transactionService->createPurchaseVoucher($purchase);
-
-            // B. Record Payment (This part is tricky if payments were passed solely in Request)
-            // If payments were saved in a temp table or if we re-collect them, good.
-            // BUT: distinct feature request "Confirm Purchase" usually implies later approval.
-            // If payments were part of the initial 'store' request, they are lost if we didn't save them.
-            // The user said "confirm purchase... don't create vouchers... just save...".
-            // So if 'Draft', we did NOT run accounting. The payment inputs were ignored?
-            // If we want to support payments on Confirm, we would need to store them or ask again.
-            // For now, we will Assume no immediate payments on 'Draft -> Confirm' via separate button,
-            // UNLESS we are in the immediate 'store' flow where Request data is available.
-
-            // To handle both cases (immediate approve vs later approve), we can pass optional payment data.
-            // But strict signature: approvePurchase(Purchase $purchase, array $paymentData = [])
-
         } catch (\Exception $e) {
             \Log::error('Purchase Accounting Error: '.$e->getMessage());
         }
@@ -1708,18 +1774,29 @@ class PurchaseController extends Controller
     {
         $purchase = Purchase::with('items.product')->findOrFail($id);
 
+        $user = auth()->user();
+        $effectiveBranchId = $user && method_exists($user, 'getEffectiveBranchId') ? $user->getEffectiveBranchId() : ($user->branch_id ?? null);
+
         $Vendor = Vendor::all();
-        $Warehouse = Warehouse::all();
+        $warehouseQuery = Warehouse::query();
+        if ($user && !$user->isSuperAdmin() && $effectiveBranchId) {
+            $warehouseQuery->where('branch_id', $effectiveBranchId);
+        }
+        $Warehouse = $warehouseQuery->get();
+        if ($purchase->warehouse_id && !$Warehouse->contains('id', $purchase->warehouse_id)) {
+            $curWh = Warehouse::find($purchase->warehouse_id);
+            if ($curWh) {
+                $Warehouse->push($curWh);
+            }
+        }
+
         // Filter accounts to only show Cash (1) and Bank (2) heads
         $accounts = \App\Models\Account::whereHas('head', function($q) {
             $q->whereIn('name', ['Cash', 'Bank']);
         })->where('status', 1)->orderBy('title')->get();
 
         // Fetch existing payment voucher for this purchase
-        $paymentVoucher = \App\Models\VoucherMaster::with('details.account')
-            ->where('voucher_type', \App\Models\VoucherMaster::TYPE_PAYMENT)
-            ->where('remarks', "Auto-Payment for Purchase #{$purchase->invoice_no}")
-            ->first();
+        $paymentVoucher = $this->findPurchaseVoucher($purchase, 'Auto-Payment for Purchase ', $purchase->vendor_id);
 
         $existingPayments = collect();
         if ($paymentVoucher) {
@@ -1763,7 +1840,8 @@ class PurchaseController extends Controller
             'vendor_id' => 'nullable|exists:vendors,id',
             'purchase_date' => 'nullable|date',
             'branch_id' => 'nullable|exists:branches,id',
-            'warehouse_id' => 'required|exists:warehouses,id',
+            'warehouse_id' => 'required',
+            'header_warehouse_id' => 'nullable|exists:warehouses,id',
             'note' => 'nullable|string',
             'discount' => 'nullable|numeric|min:0',
             'extra_cost' => 'nullable|numeric|min:0',
@@ -1772,7 +1850,7 @@ class PurchaseController extends Controller
             'wht_amount' => 'nullable|numeric|min:0',
 
             'product_id' => 'array',
-            'product_id.*' => 'nullable|string',
+            'product_id.*' => 'nullable',
             'qty' => 'array',
             'qty.*' => 'nullable|required_with:product_id.*|numeric|min:0',
             'price' => 'array',
@@ -1785,9 +1863,11 @@ class PurchaseController extends Controller
         ]);
 
         $purchase = DB::transaction(function () use ($validated, $request, $id) {
-            $purchase = Purchase::with(['items', 'vendor'])->findOrFail($id);
-            $oldNetAmount = (float) $purchase->net_amount;
-            $oldPaidAmount = (float) $purchase->paid_amount;
+            $purchase = Purchase::with(['items.product', 'vendor'])->findOrFail($id);
+            $wasDraft = ($purchase->status_purchase === 'draft');
+            $targetStatus = $wasDraft
+                ? ($request->input('action') === 'save_only' ? 'draft' : 'approved')
+                : $purchase->status_purchase;
             $oldVendorId = $purchase->vendor_id;
             $user = auth()->user();
             $canSelectWarehouse = $user && (
@@ -1795,13 +1875,13 @@ class PurchaseController extends Controller
                 (method_exists($user, 'hasRole') && ($user->hasRole('Super Admin') || $user->hasRole('admin') || $user->hasRole('superadmin'))) ||
                 $user->can('warehouse.view')
             );
-            $userDefaultWhId = (int) ($user?->warehouse_id ?: 1);
+            $userDefaultWhId = (int) ($user?->warehouse_id ?: ($purchase->warehouse_id ?: 1));
 
             $oldWarehouseId = (int) $purchase->warehouse_id;
             $oldBranchId = (int) ($purchase->branch_id ?? 1);
 
             $headerWhId = $canSelectWarehouse
-                ? (int) ($request->header_warehouse_id ?: (is_numeric($request->warehouse_id) ? $request->warehouse_id : ($purchase->warehouse_id ?? $userDefaultWhId)))
+                ? (int) ($request->header_warehouse_id ?: (is_numeric($request->warehouse_id) ? $request->warehouse_id : (is_array($request->warehouse_id) ? ($request->warehouse_id[0] ?? ($purchase->warehouse_id ?? $userDefaultWhId)) : ($purchase->warehouse_id ?? $userDefaultWhId))))
                 : $userDefaultWhId;
             $warehouseId = $headerWhId;
             $effectiveBranchId = $user && method_exists($user, 'getEffectiveBranchId') ? $user->getEffectiveBranchId() : ($user->branch_id ?? null);
@@ -1813,34 +1893,28 @@ class PurchaseController extends Controller
 
             $rowWhIds = ($canSelectWarehouse && is_array($request->warehouse_id))
                 ? $request->warehouse_id
-                : array_fill(0, count($validated['product_id'] ?? []), $userDefaultWhId);
+                : array_fill(0, count($validated['product_id'] ?? []), $warehouseId);
 
-            // Map old totals per product for Stock Delta Logic (in base pieces)
-            $oldMap = $purchase->items->groupBy('product_id')->map(function ($items) {
-                return (float) $items->sum(function ($item) {
-                    $ppb = (float) ($item->pieces_per_box > 0 ? $item->pieces_per_box : ($item->product->pieces_per_box ?? 1));
-                    if ($ppb <= 0) $ppb = 1;
-                    $u = strtolower($item->unit ?? '');
-                    if ($u === 'carton' || $u === 'ctn' || $u === 'box' || (in_array($item->size_mode, ['by_cartons', 'by_bandal']))) {
-                        if ($item->boxes_qty > 0 || $item->loose_qty > 0) {
-                            $boxes = (int) $item->boxes_qty;
-                            $loose = (int) $item->loose_qty;
-                        } else {
-                            [$boxes, $loose] = self::parseCartonQty($item->qty);
-                        }
-                        return ($boxes * $ppb) + $loose;
-                    } elseif (in_array($u, ['gm', 'g', 'gram', 'grams'])) {
-                        return (float)$item->qty / 1000.0;
-                    }
-                    return (float)$item->qty;
-                });
-            });
+            $isLinkedToGatepass = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->exists();
+
+            // Map old totals per (warehouse_id, product_id) and reverse old batch/serial impact for previously approved purchases
+            $oldWhProdMap = [];
+            if (!$wasDraft && !$isLinkedToGatepass) {
+                foreach ($purchase->items as $oldItem) {
+                    $oldBaseQty = $this->calculateItemBaseQty($oldItem);
+                    $oldItemWh = (int) ($oldItem->warehouse_id ?: $oldWarehouseId);
+                    $key = $oldItemWh . '_' . (int) $oldItem->product_id;
+                    $oldWhProdMap[$key] = ($oldWhProdMap[$key] ?? 0) + $oldBaseQty;
+                    $this->reverseBatchAndSerialForItem($oldItem, $oldBaseQty, $oldItemWh);
+                }
+            }
 
             // Delete old items
             $purchase->items()->delete();
 
             $subtotal = 0;
-            $newMap = collect();
+            $newWhProdMap = [];
+            $createdItemsWithQty = [];
 
             // Arrays from request
             $pids = $validated['product_id'] ?? [];
@@ -2092,7 +2166,7 @@ class PurchaseController extends Controller
                     }
                 }
 
-                PurchaseItem::create([
+                $createdItem = PurchaseItem::create([
                     'purchase_id' => $purchase->id,
                     'warehouse_id' => $itemWh,
                     'product_id' => $pid,
@@ -2148,7 +2222,9 @@ class PurchaseController extends Controller
                 $totalExclusiveGst += $exclusiveGstAmount;
                 $totalGst += $gstAmount;
                 $totalItemWht += $rowWhtAmt;
-                $newMap[$pid] = ($newMap[$pid] ?? 0) + $baseQty;
+                $whProdKey = $itemWh . '_' . $pid;
+                $newWhProdMap[$whProdKey] = ($newWhProdMap[$whProdKey] ?? 0) + $baseQty;
+                $createdItemsWithQty[] = ['item' => $createdItem, 'baseQty' => $baseQty, 'whId' => $itemWh];
             }
 
             // Calculate effective percentages for aggregated heads
@@ -2207,7 +2283,8 @@ class PurchaseController extends Controller
                 }
             }
 
-            $dueAmount = max(0, $netAmount - $newPaidAmount);
+            $effectivePaidOnSave = ($targetStatus === 'draft') ? 0 : $newPaidAmount;
+            $dueAmount = max(0, $netAmount - $effectivePaidOnSave);
 
             // Header update
             $purchase->update([
@@ -2220,6 +2297,7 @@ class PurchaseController extends Controller
                 'fbr_invoice_number' => $validated['fbr_invoice_number'] ?? $purchase->fbr_invoice_number,
                 'purchase_order_no' => $validated['purchase_order_no'] ?? $purchase->purchase_order_no,
                 'note' => $validated['note'] ?? $purchase->note,
+                'status_purchase' => $targetStatus,
                 'subtotal' => $subtotal,
                 'total_exclusive_gst' => $totalExclusiveGst,
                 'total_gst' => $totalGst,
@@ -2243,68 +2321,65 @@ class PurchaseController extends Controller
                 'our_disc_notes' => $ourNotes,
                 'extra_cost' => $extraCost,
                 'net_amount' => $netAmount,
-                'paid_amount' => $newPaidAmount,
+                'paid_amount' => $effectivePaidOnSave,
                 'due_amount' => $dueAmount,
             ]);
 
             self::syncCustomDiscountHeads($invCustomBreakdown);
 
-            // Stock movements & Warehouse stock updates
-            $isLinkedToGatepass = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->exists();
+            // Draft remains draft: no stock, voucher, or ledger side effects
+            if ($targetStatus === 'draft') {
+                return $purchase;
+            }
 
+            // Transitioning Draft -> Approved: run the exact same approval & payment flow as store()
+            if ($wasDraft) {
+                $purchase->load('items.product', 'vendor');
+                $this->approvePurchase($purchase);
+
+                if (!empty($validPaymentAccounts) && !empty($validPaymentAmounts)) {
+                    $transactionService = app(\App\Services\TransactionService::class);
+                    $transactionService->createPaymentForPurchase($purchase, $validPaymentAccounts, $validPaymentAmounts);
+                }
+
+                $this->syncVendorLedgerBalance($purchase->vendor_id);
+                return $purchase;
+            }
+
+            // Already Approved: apply exact warehouse+product stock deltas & batch/serial updates
             if (! $isLinkedToGatepass) {
                 $movs = [];
                 $now = now();
 
-                if ($oldWarehouseId !== $warehouseId) {
-                    // Rollback from old warehouse
-                    foreach ($oldMap as $pid => $oldQ) {
-                        if ($oldQ > 0) {
-                            $this->upsertStocks((int) $pid, -$oldQ, $oldBranchId, $oldWarehouseId);
-                        }
+                $allKeys = array_unique(array_merge(array_keys($oldWhProdMap), array_keys($newWhProdMap)));
+                foreach ($allKeys as $key) {
+                    [$whPart, $pidPart] = array_map('intval', explode('_', $key));
+                    $oldQ = (float) ($oldWhProdMap[$key] ?? 0);
+                    $newQ = (float) ($newWhProdMap[$key] ?? 0);
+                    $delta = $newQ - $oldQ;
+                    if (abs($delta) < 0.00001) {
+                        continue;
                     }
-                    // Add to new warehouse
-                    foreach ($newMap as $pid => $newQ) {
-                        if ($newQ > 0) {
-                            $this->upsertStocks((int) $pid, +$newQ, $branchId, $warehouseId);
-                            $movs[] = [
-                                'product_id' => (int) $pid,
-                                'type' => 'in',
-                                'qty' => $newQ,
-                                'ref_type' => 'PURCHASE_EDIT',
-                                'ref_id' => $purchase->id,
-                                'note' => 'Purchase warehouse change delta',
-                                'created_at' => $now,
-                                'updated_at' => $now,
-                            ];
-                        }
-                    }
-                } else {
-                    $all = $oldMap->keys()->merge($newMap->keys())->unique();
-                    foreach ($all as $pid) {
-                        $oldQ = (float) ($oldMap[$pid] ?? 0);
-                        $newQ = (float) ($newMap[$pid] ?? 0);
-                        $delta = $newQ - $oldQ;
-                        if ($delta == 0) {
-                            continue;
-                        }
 
-                        $type = $delta > 0 ? 'in' : 'out';
-                        $qty = abs($delta);
+                    $type = $delta > 0 ? 'in' : 'out';
+                    $qtyAbs = abs($delta);
 
-                        $movs[] = [
-                            'product_id' => (int) $pid,
-                            'type' => $type,
-                            'qty' => $qty,
-                            'ref_type' => 'PURCHASE_EDIT',
-                            'ref_id' => $purchase->id,
-                            'note' => 'Purchase edit delta',
-                            'created_at' => $now,
-                            'updated_at' => $now,
-                        ];
+                    $movs[] = [
+                        'product_id' => $pidPart,
+                        'type' => $type,
+                        'qty' => $qtyAbs,
+                        'ref_type' => 'PURCHASE_EDIT',
+                        'ref_id' => $purchase->id,
+                        'note' => 'Purchase edit delta',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
 
-                        $this->upsertStocks((int) $pid, ($type === 'in' ? +$qty : -$qty), $branchId, $warehouseId);
-                    }
+                    $this->upsertStocks($pidPart, $delta, $branchId, $whPart);
+                }
+
+                foreach ($createdItemsWithQty as $entry) {
+                    $this->applyBatchAndSerialForItem($entry['item'], $entry['baseQty'], $entry['whId']);
                 }
 
                 if (! empty($movs)) {
@@ -2312,41 +2387,36 @@ class PurchaseController extends Controller
                 }
             }
 
-            // Accounting & General Ledger Updates
+            // Accounting & General Ledger Updates (properly reverse Account::current_balance before reposting)
             $balanceService = app(\App\Services\BalanceService::class);
             $voucherService = app(\App\Services\VoucherService::class);
             $transactionService = app(\App\Services\TransactionService::class);
-            $expenseAccountId = $balanceService->getPurchaseExpenseId();
+            $journalService = app(\App\Services\JournalEntryService::class);
             $apAccountId = $balanceService->getAccountsPayableId();
+            $purchase->load('vendor');
 
             // 1. Purchase Voucher (Journal Voucher)
-            $purchaseVoucher = \App\Models\VoucherMaster::where('remarks', "Purchase Voucher #{$purchase->invoice_no}")->first();
+            $purchaseVoucher = $this->findPurchaseVoucher($purchase, 'Purchase Voucher ', $oldVendorId ?? $purchase->vendor_id);
             if ($purchaseVoucher) {
+                $journalService->reverseEntriesForSource($purchaseVoucher);
+                $purchaseVoucher->details()->delete();
+
                 $purchaseVoucher->total_amount = $netAmount;
                 $purchaseVoucher->date = $purchase->purchase_date ? \Carbon\Carbon::parse($purchase->purchase_date)->format('Y-m-d') : now()->format('Y-m-d');
+                $purchaseVoucher->party_type = \App\Models\Vendor::class;
                 $purchaseVoucher->party_id = $purchase->vendor_id;
                 $purchaseVoucher->status = \App\Models\VoucherMaster::STATUS_DRAFT;
                 $purchaseVoucher->save();
 
-                // Clear old details and journal entries
-                $purchaseVoucher->journalEntries()->delete();
-                $purchaseVoucher->details()->delete();
-
-                // Recreate details
-                \App\Models\VoucherDetail::create([
-                    'voucher_master_id' => $purchaseVoucher->id,
-                    'account_id' => $expenseAccountId,
-                    'debit' => $netAmount,
-                    'credit' => 0,
-                    'narration' => "Purchase Invoice #{$purchase->invoice_no}",
-                ]);
-                \App\Models\VoucherDetail::create([
-                    'voucher_master_id' => $purchaseVoucher->id,
-                    'account_id' => $apAccountId,
-                    'debit' => 0,
-                    'credit' => $netAmount,
-                    'narration' => "Payable to Vendor " . ($purchase->vendor->name ?? ''),
-                ]);
+                foreach ($transactionService->buildPurchaseVoucherLines($purchase) as $vLine) {
+                    \App\Models\VoucherDetail::create([
+                        'voucher_master_id' => $purchaseVoucher->id,
+                        'account_id' => $vLine['account_id'],
+                        'debit' => $vLine['debit'],
+                        'credit' => $vLine['credit'],
+                        'narration' => $vLine['narration'],
+                    ]);
+                }
 
                 $voucherService->postVoucher($purchaseVoucher);
             } else {
@@ -2354,13 +2424,14 @@ class PurchaseController extends Controller
             }
 
             // 2. Payment Voucher (Payment Voucher)
-            $paymentVoucher = \App\Models\VoucherMaster::where('remarks', "Auto-Payment for Purchase #{$purchase->invoice_no}")->first();
+            $paymentVoucher = $this->findPurchaseVoucher($purchase, 'Auto-Payment for Purchase ', $oldVendorId ?? $purchase->vendor_id);
             if (! empty($validPaymentAccounts)) {
                 if ($paymentVoucher) {
-                    $paymentVoucher->journalEntries()->delete();
+                    $journalService->reverseEntriesForSource($paymentVoucher);
                     $paymentVoucher->details()->delete();
                     $paymentVoucher->total_amount = $newPaidAmount;
                     $paymentVoucher->date = $purchase->purchase_date ? \Carbon\Carbon::parse($purchase->purchase_date)->format('Y-m-d') : now()->format('Y-m-d');
+                    $paymentVoucher->party_type = \App\Models\Vendor::class;
                     $paymentVoucher->party_id = $purchase->vendor_id;
                     $paymentVoucher->status = \App\Models\VoucherMaster::STATUS_DRAFT;
                     $paymentVoucher->save();
@@ -2381,7 +2452,7 @@ class PurchaseController extends Controller
                         'account_id' => $apAccountId,
                         'debit' => $newPaidAmount,
                         'credit' => 0,
-                        'narration' => "Payment to Vendor " . ($purchase->vendor->name ?? ''),
+                        'narration' => 'Payment to Vendor ' . ($purchase->vendor->name ?? ''),
                     ]);
 
                     $voucherService->postVoucher($paymentVoucher);
@@ -2390,38 +2461,16 @@ class PurchaseController extends Controller
                 }
             } else {
                 if ($paymentVoucher) {
-                    $paymentVoucher->journalEntries()->delete();
+                    $journalService->reverseEntriesForSource($paymentVoucher);
                     $paymentVoucher->details()->delete();
                     $paymentVoucher->delete();
                 }
             }
 
             // 3. Synchronize Vendor Ledger closing balance
-            if ($purchase->vendor_id) {
-                $currentVendorBalance = $balanceService->getVendorBalance($purchase->vendor_id);
-                $vendorLedger = \App\Models\VendorLedger::where('vendor_id', $purchase->vendor_id)->orderBy('id', 'desc')->first();
-                if ($vendorLedger) {
-                    $vendorLedger->closing_balance = $currentVendorBalance;
-                    $vendorLedger->save();
-                } else {
-                    \App\Models\VendorLedger::create([
-                        'vendor_id' => $purchase->vendor_id,
-                        'admin_or_user_id' => auth()->id() ?? 1,
-                        'previous_balance' => 0,
-                        'opening_balance' => 0,
-                        'closing_balance' => $currentVendorBalance,
-                    ]);
-                }
-            }
-
-            // If vendor was changed, sync old vendor balance as well
+            $this->syncVendorLedgerBalance($purchase->vendor_id);
             if ($oldVendorId && $oldVendorId != $purchase->vendor_id) {
-                $oldVendorBal = $balanceService->getVendorBalance($oldVendorId);
-                $oldLedger = \App\Models\VendorLedger::where('vendor_id', $oldVendorId)->orderBy('id', 'desc')->first();
-                if ($oldLedger) {
-                    $oldLedger->closing_balance = $oldVendorBal;
-                    $oldLedger->save();
-                }
+                $this->syncVendorLedgerBalance($oldVendorId);
             }
 
             return $purchase;
@@ -2431,51 +2480,106 @@ class PurchaseController extends Controller
         return redirect()->route('Purchase.home')->with('success', "Purchase Invoice{$invNo} updated successfully!");
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        DB::transaction(function () use ($id) {
-            $purchase = Purchase::with('items')->findOrFail($id);
-            $oldNetAmount = $purchase->net_amount;
+        $purchase = Purchase::with(['items.product', 'vendor'])->findOrFail($id);
+        $invNo = $purchase->invoice_no ?: ('#' . $purchase->id);
 
+        // Guard against deleting purchases that have linked Purchase Returns
+        if (\App\Models\PurchaseReturn::where('purchase_id', $purchase->id)->exists()) {
+            $errMsg = "Cannot delete Purchase Invoice #{$invNo} because it has linked Purchase Return(s). Please reverse/delete the returns first.";
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $errMsg], 422);
+            }
+            return redirect()->back()->with('error', $errMsg);
+        }
+
+        DB::transaction(function () use ($purchase) {
+            $isDraft = ($purchase->status_purchase === 'draft');
             $branchId = (int) ($purchase->branch_id ?? 1);
-            $warehouseId = (int) ($purchase->warehouse_id);
+            $warehouseId = (int) $purchase->warehouse_id;
+            $vendorId = $purchase->vendor_id;
 
-            // linked to gatepass? then NO stock changes
-            $isLinkedToGatepass = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->exists();
+            // Unlink any attached Inward Gatepasses (if linked, stock belongs to Gatepass, not Purchase)
+            $linkedGatepasses = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->get();
+            $isLinkedToGatepass = $linkedGatepasses->isNotEmpty();
+            if ($isLinkedToGatepass) {
+                foreach ($linkedGatepasses as $gp) {
+                    $gp->purchase_id = null;
+                    if ($gp->status === 'linked') {
+                        $gp->status = 'pending';
+                    }
+                    $gp->save();
+                }
+            }
 
-            if (! $isLinkedToGatepass) {
-                $movs = [];
-                $now = now();
+            if (! $isDraft) {
+                // 1. Reverse Warehouse Stock, Batches, Serials & record Stock Movements
+                if (! $isLinkedToGatepass) {
+                    $movs = [];
+                    $now = now();
 
-                foreach ($purchase->items as $it) {
-                    $pid = (int) $it->product_id;
-                    $qty = (float) $it->qty;
+                    foreach ($purchase->items as $it) {
+                        $pid = (int) $it->product_id;
+                        $itemWhId = (int) ($it->warehouse_id ?: $warehouseId);
+                        $baseQty = $this->calculateItemBaseQty($it);
 
-                    $movs[] = [
-                        'product_id' => $pid,
-                        'type' => 'out',
-                        'qty' => $qty,
-                        'ref_type' => 'PURCHASE_DELETE',
-                        'ref_id' => $purchase->id,
-                        'note' => 'Delete purchase (reverse)',
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ];
+                        if ($baseQty > 0) {
+                            $movs[] = [
+                                'product_id' => $pid,
+                                'type' => 'out',
+                                'qty' => $baseQty,
+                                'ref_type' => 'PURCHASE_DELETE',
+                                'ref_id' => $purchase->id,
+                                'note' => "Delete Purchase #{$purchase->invoice_no} (reverse)",
+                                'created_at' => $now,
+                                'updated_at' => $now,
+                            ];
 
-                    // stocks rollback
-                    $this->upsertStocks($pid, -$qty, $branchId, $warehouseId);
+                            $this->upsertStocks($pid, -$baseQty, $branchId, $itemWhId);
+                            $this->reverseBatchAndSerialForItem($it, $baseQty, $itemWhId);
+                        }
+                    }
+
+                    if (! empty($movs)) {
+                        DB::table('stock_movements')->insert($movs);
+                    }
                 }
 
-                if (! empty($movs)) {
-                    DB::table('stock_movements')->insert($movs);
+                // 2. Reverse & remove Accounting Vouchers, Journal Entries & Account Balances
+                $journalService = app(\App\Services\JournalEntryService::class);
+                $journalService->reverseEntriesForSource($purchase);
+
+                $vouchers = \App\Models\VoucherMaster::where(function ($q) use ($purchase) {
+                    $q->where('remarks', "Purchase Voucher #{$purchase->invoice_no}")
+                      ->orWhere('remarks', "Auto-Payment for Purchase #{$purchase->invoice_no}");
+                });
+                if ($vendorId) {
+                    $vouchers->where(function ($q) use ($vendorId) {
+                        $q->where('party_id', $vendorId)->orWhereNull('party_id');
+                    });
                 }
+
+                foreach ($vouchers->get() as $voucher) {
+                    $journalService->reverseEntriesForSource($voucher);
+                    \App\Models\VoucherDetail::where('voucher_master_id', $voucher->id)->delete();
+                    $voucher->delete();
+                }
+
+                // 3. Synchronize Vendor Ledger balance after journal reversal
+                $this->syncVendorLedgerBalance($vendorId);
             }
 
             $purchase->items()->delete();
             $purchase->delete();
         });
 
-        return redirect()->back()->with('success', 'Purchase deleted successfully.');
+        $msg = "Purchase Invoice #{$invNo} deleted successfully. Stock, vouchers, and ledgers have been reversed.";
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json(['success' => true, 'message' => $msg]);
+        }
+
+        return redirect()->back()->with('success', $msg);
     }
 
     public function Invoice($id)

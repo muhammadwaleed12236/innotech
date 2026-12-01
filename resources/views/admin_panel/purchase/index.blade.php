@@ -361,6 +361,14 @@
                                     aria-label="Close"></button>
                             </div>
                         @endif
+                        @if (session('error'))
+                            <div class="alert alert-danger d-flex align-items-center gap-2 rounded-3 mb-4">
+                                <i class="fas fa-exclamation-triangle"></i>
+                                <span>{{ session('error') }}</span>
+                                <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"
+                                    aria-label="Close"></button>
+                            </div>
+                        @endif
 
                         {{-- AJAX Filter Panel --}}
                         <div class="card filter-panel mb-4">
@@ -880,10 +888,15 @@
             $(document).on('click', '.delete-btn', function(e) {
                 e.preventDefault();
                 let form = $(this).closest("form");
+                let inv = $(this).data('invoice') || '';
+                let status = $(this).data('status') || '';
+                let warnText = (status && status !== 'draft')
+                    ? `Delete Purchase #${inv}? This will reverse all added stock, batches/IMEIs, vouchers, account balances, and vendor ledger entries.`
+                    : `Delete Draft Purchase #${inv}? This cannot be undone.`;
 
                 Swal.fire({
                     title: "Are you sure?",
-                    text: "You won't be able to revert this!",
+                    text: warnText,
                     icon: "warning",
                     showCancelButton: true,
                     confirmButtonColor: "#dc3545",

@@ -53,6 +53,28 @@
                                 <option value="serial">🔢 Serial / IMEI-wise</option>
                             </select>
                         </div>
+                        <div class="col-12" id="qap_batch_wrap" style="display: none;">
+                            <div class="p-2 rounded border bg-light">
+                                <div class="fw-bold small text-primary mb-1"><i class="fas fa-layer-group me-1"></i>Initial Batch Details</div>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <input type="text" class="form-control form-control-sm font-monospace" name="initial_batch_no" placeholder="Batch No (e.g. B-01)">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="date" class="form-control form-control-sm" name="initial_mfg_date" title="MFG Date">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <input type="date" class="form-control form-control-sm" name="initial_expiry_date" title="Expiry Date">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12" id="qap_serial_wrap" style="display: none;">
+                            <div class="p-2 rounded border bg-light">
+                                <div class="fw-bold small text-success mb-1"><i class="fas fa-barcode me-1"></i>Initial Serial / IMEIs</div>
+                                <textarea class="form-control form-control-sm font-monospace" name="initial_serials" rows="2" placeholder="Paste IMEIs (one per line or comma-separated)..."></textarea>
+                            </div>
+                        </div>
                         <div class="col-md-6" id="qap_ppb_wrap">
                             <label class="form-label fw-bold small text-muted">Pieces Per Box</label>
                             <input type="number" class="form-control" name="pieces_per_box" id="qap_ppb" value="1" min="1" placeholder="e.g. 12">
@@ -97,6 +119,13 @@
 @push('scripts')
 <script>
 $(document).ready(function() {
+    // Toggle batch / serial fields based on tracking type
+    $('#qap_tracking_type').on('change', function() {
+        var val = $(this).val();
+        $('#qap_batch_wrap').toggle(val === 'batch');
+        $('#qap_serial_wrap').toggle(val === 'serial');
+    });
+
     // Toggle fields based on size mode
     $('#qap_size_mode').on('change', function() {
         if ($(this).val() === 'by_pieces') {

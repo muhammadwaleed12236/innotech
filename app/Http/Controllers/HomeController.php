@@ -307,6 +307,7 @@ class HomeController extends Controller
                     if (!$user->can('purchases.view')) return 0;
                     $date = Carbon::today()->subDays($i)->format('Y-m-d');
                     return (float) $scopeBranch(DB::table('purchases'))
+                        ->whereNull('deleted_at')
                         ->whereDate('purchase_date', $date)
                         ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
                         ->sum('net_amount');
@@ -326,6 +327,7 @@ class HomeController extends Controller
                     $wStart = Carbon::now()->startOfWeek()->subWeeks($i);
                     $wEnd = $wStart->copy()->endOfWeek();
                     return (float) $scopeBranch(DB::table('purchases'))
+                        ->whereNull('deleted_at')
                         ->whereBetween('purchase_date', [$wStart->format('Y-m-d'), $wEnd->format('Y-m-d')])
                         ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
                         ->sum('net_amount');
@@ -343,6 +345,7 @@ class HomeController extends Controller
                 $monthlyPurchData = collect($months)->map(function ($m) use ($user, $scopeBranch) {
                     if (!$user->can('purchases.view')) return 0;
                     return (float) $scopeBranch(DB::table('purchases'))
+                        ->whereNull('deleted_at')
                         ->whereMonth('purchase_date', $m)
                         ->whereYear('purchase_date', Carbon::now()->year)
                         ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
@@ -438,6 +441,7 @@ class HomeController extends Controller
 
             if ($user->can('purchases.view')) {
                 $purchasesQuery = $scopeBranch(DB::table('purchases'))
+                    ->whereNull('deleted_at')
                     ->whereNotIn('status_purchase', ['cancelled', 'draft']);
                 if ($filterPeriod !== 'all') {
                     $purchasesQuery->whereBetween('purchase_date', [$startDateOnly, $endDateOnly]);
@@ -445,21 +449,25 @@ class HomeController extends Controller
                 $purchasesRaw = (float) $purchasesQuery->sum('net_amount');
 
                 $purchasesPrevPeriod = (float) $scopeBranch(DB::table('purchases'))
+                    ->whereNull('deleted_at')
                     ->whereBetween('purchase_date', [$prevStartDateOnly, $prevEndDateOnly])
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
 
                 $purchasesToday = (float) $scopeBranch(DB::table('purchases'))
+                    ->whereNull('deleted_at')
                     ->whereDate('purchase_date', $today)
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
 
                 $purchasesThisWeek = (float) $scopeBranch(DB::table('purchases'))
+                    ->whereNull('deleted_at')
                     ->whereBetween('purchase_date', [$today->copy()->startOfWeek()->format('Y-m-d'), $today->copy()->endOfWeek()->format('Y-m-d')])
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
 
                 $purchasesThisMonth = (float) $scopeBranch(DB::table('purchases'))
+                    ->whereNull('deleted_at')
                     ->whereBetween('purchase_date', [$today->copy()->startOfMonth()->format('Y-m-d'), $today->copy()->endOfMonth()->format('Y-m-d')])
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
@@ -490,6 +498,7 @@ class HomeController extends Controller
 
                 // Lifetime totals for reference
                 $purchasesLifetime = (float) $scopeBranch(DB::table('purchases'))
+                    ->whereNull('deleted_at')
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
                 $salesLifetime = (float) $scopeBranch(DB::table('sales'))
@@ -499,6 +508,7 @@ class HomeController extends Controller
                 // Top Suppliers by Purchases
                 $topSuppliersQuery = DB::table('purchases')
                     ->join('vendors', 'purchases.vendor_id', '=', 'vendors.id')
+                    ->whereNull('purchases.deleted_at')
                     ->whereNotIn('purchases.status_purchase', ['cancelled', 'draft'])
                     ->when($currentBranchId, fn($q) => $q->where('purchases.branch_id', $currentBranchId));
                 if ($filterPeriod !== 'all') {
@@ -698,6 +708,7 @@ class HomeController extends Controller
                     // Branch-scoped payables: strictly from this branch's purchases
                     $totalPayables = (float) DB::table('purchases')
                         ->where('branch_id', $currentBranchId)
+                        ->whereNull('deleted_at')
                         ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                         ->sum('due_amount');
                 } else {
@@ -714,6 +725,7 @@ class HomeController extends Controller
                     }
                     if ($totalPayables <= 0) {
                         $totalPayables = (float) DB::table('purchases')
+                            ->whereNull('deleted_at')
                             ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                             ->sum('due_amount');
                     }
@@ -1106,6 +1118,7 @@ class HomeController extends Controller
 
                 $bPurchases = (float) DB::table('purchases')
                     ->where('branch_id', $b->id)
+                    ->whereNull('deleted_at')
                     ->whereBetween('purchase_date', [$startDateOnly, $endDateOnly])
                     ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
                     ->sum('net_amount');
@@ -1450,7 +1463,7 @@ class HomeController extends Controller
 
         $today = Carbon::today();
         $salesQuery = DB::table('sales')->whereDate('created_at', $today)->whereNotIn('sale_status', ['cancelled', 'returned']);
-        $purchasesQuery = DB::table('purchases')->whereDate('purchase_date', $today)->whereIn('status_purchase', ['approved', 'posted', 'Partial']);
+        $purchasesQuery = DB::table('purchases')->whereNull('deleted_at')->whereDate('purchase_date', $today)->whereIn('status_purchase', ['approved', 'posted', 'Partial']);
         $expensesQuery = DB::table('expense_vouchers')->whereDate('entry_date', $today);
         $hasExpBranch = \Illuminate\Support\Facades\Schema::hasColumn('expense_vouchers', 'branch_id');
 

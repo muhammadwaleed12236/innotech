@@ -103,6 +103,7 @@
         }
 
         .form-select-pro {
+            padding-right: 2.25rem !important;
             background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
             background-repeat: no-repeat;
             background-position: right 0.75rem center;
@@ -658,63 +659,11 @@
                                     </div>
                                 </div>
 
-                                <div class="col-12 mt-2">
-                                    <div class="card border rounded-3 p-3 shadow-none" style="background-color: #f8fafd; border-color: #dbeafe !important;">
-                                        <div class="row align-items-center g-3">
-                                            <div class="col-md-5">
-                                                <div class="d-flex align-items-center justify-content-between mb-1">
-                                                    <label class="form-label-pro fw-bold mb-0 text-primary"><i class="fas fa-barcode me-1"></i>Product Tracking Nature</label>
-                                                    <span class="badge bg-primary text-white" style="font-size:0.68rem;">Permanent Nature</span>
-                                                </div>
-                                                <select class="form-select form-control-pro fw-bold" name="tracking_type" id="product_tracking_type" style="border-radius: 8px; height: 40px;">
-                                                    <option value="simple">📦 Simple / Standard (Quantity only)</option>
-                                                    <option value="batch">🏷️ Batch-wise (Batch No, Mfg &amp; Expiry Dates)</option>
-                                                    <option value="serial">🔢 Serial / IMEI-wise (Unique IMEI per piece)</option>
-                                                </select>
-                                                <small class="text-muted d-block mt-1" style="font-size: 11px;">Ek baar purchase ya opening stock add hone par product isi method se track hoga.</small>
-                                            </div>
-
-                                            <div class="col-md-7" id="simpleTrackingInfo">
-                                                <div class="border rounded-3 p-3 bg-white d-flex align-items-center gap-3 h-100" style="border-color: #e2e8f0 !important;">
-                                                    <div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
-                                                        <i class="fas fa-box"></i>
-                                                    </div>
-                                                    <div>
-                                                        <div class="fw-bold text-dark small">Standard Quantity Tracking</div>
-                                                        <div class="text-muted" style="font-size: 11.5px;">Stock is tracked by total pieces/cartons. Select <b>Batch-wise</b> to track Batch No, MFG &amp; Expiry dates.</div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-7" id="batchTrackingFields" style="display:none;">
-                                                <div class="border rounded-3 p-2 px-3 bg-white" style="border-color: #bae6fd !important;">
-                                                    <div class="fw-bold small text-info mb-1"><i class="fas fa-layer-group me-1"></i>Initial Batch Details (Optional Opening Stock)</div>
-                                                    <div class="row g-2">
-                                                        <div class="col-md-4">
-                                                            <label class="form-label-pro mb-0 small">Batch Number</label>
-                                                            <input type="text" class="form-control-pro form-control-sm font-monospace" name="initial_batch_no" placeholder="e.g. B-2026-001">
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label-pro mb-0 small">MFG Date</label>
-                                                            <input type="date" class="form-control-pro form-control-sm" name="initial_mfg_date">
-                                                        </div>
-                                                        <div class="col-md-4">
-                                                            <label class="form-label-pro mb-0 small">Expiry Date</label>
-                                                            <input type="date" class="form-control-pro form-control-sm" name="initial_expiry_date">
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div class="col-md-7" id="serialTrackingFields" style="display:none;">
-                                                <div class="border rounded-3 p-2 px-3 bg-white" style="border-color: #bbf7d0 !important;">
-                                                    <div class="fw-bold small text-success mb-1"><i class="fas fa-barcode me-1"></i>Initial Serial / IMEIs (Optional Opening Stock)</div>
-                                                    <textarea class="form-control-pro form-control-sm font-monospace" name="initial_serials" rows="2" placeholder="Scan or paste IMEIs (one per line or comma-separated)..."></textarea>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
+                                @include('admin_panel.product.partials.tracking_nature_section', [
+                                    'trackingType' => 'simple',
+                                    'batches' => collect(),
+                                    'serials' => collect(),
+                                ])
 
                                 <div class="col-12 mt-3 pt-3 border-top">
                                     <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
@@ -1957,15 +1906,6 @@
                 }
             }
         });
-
-        // Tracking Nature Toggle
-        function syncCreateTrackingNatureUI() {
-            const val = $('#product_tracking_type').val();
-            $('#simpleTrackingInfo').toggle(val === 'simple');
-            $('#batchTrackingFields').toggle(val === 'batch');
-            $('#serialTrackingFields').toggle(val === 'serial');
-        }
-        $('#product_tracking_type').on('change', syncCreateTrackingNatureUI);
 
         // Make mobileAddVariant global
         window.mobileAddVariant = mobileAddVariant;
