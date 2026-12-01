@@ -3708,6 +3708,7 @@ class ReportingController extends Controller
                 'v.name as vendor_name',
                 'prod.item_code',
                 'prod.item_name',
+                'pi.color as variant_color',
                 'pi.qty',
                 'pi.unit',
                 'pi.pieces_per_box',
@@ -3798,13 +3799,35 @@ class ReportingController extends Controller
                 $pieces = (float)$r->qty;
             }
 
+            $baseName = $r->item_name ?: 'Item';
+            $displayItemName = $baseName;
+            if (!empty($r->variant_color)) {
+                $decoded = base64_decode($r->variant_color, true);
+                $vData = ($decoded !== false) ? json_decode($decoded, true) : null;
+                if (empty($vData) || !is_array($vData)) {
+                    $vData = json_decode($r->variant_color, true);
+                }
+                if (!empty($vData) && is_array($vData)) {
+                    $vName = trim($vData['name'] ?? ($vData['variant_name'] ?? ''));
+                    $vSize = trim($vData['size'] ?? '');
+                    $vColor = trim($vData['color'] ?? '');
+                    if ($vName !== '' && strcasecmp($vName, $baseName) !== 0) {
+                        $displayItemName = stripos($vName, $baseName) !== false ? $vName : ($baseName . ' — ' . $vName);
+                    }
+                    $extras = array_filter([$vSize !== '-' ? $vSize : '', $vColor !== '-' ? $vColor : '']);
+                    if (!empty($extras)) {
+                        $displayItemName .= ' (' . implode(' | ', $extras) . ')';
+                    }
+                }
+            }
+
             $rows[] = [
                 'purchase_id' => $r->purchase_id,
                 'invoice_no' => $r->invoice_no ?: ('#' . $r->purchase_id),
                 'purchase_date' => $r->purchase_date ? date('d-M-Y', strtotime($r->purchase_date)) : '—',
                 'vendor_name' => $r->vendor_name ?: '—',
                 'item_code' => $r->item_code ?: '',
-                'item_name' => $r->item_name ?: 'Item',
+                'item_name' => $displayItemName,
                 'pieces' => $pieces,
                 'gross_tp' => round($grossTp, 2),
                 'own_margin' => round($ownMargin, 2),
