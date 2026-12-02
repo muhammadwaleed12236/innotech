@@ -3975,11 +3975,16 @@ class ReportingController extends Controller
                 'si.total_pieces',
                 'si.qty',
                 'si.price',
+                'si.gross_amount',
+                'si.exclusive_gst_amount',
+                'si.trade_activity',
                 'si.discount_amount',
                 'si.reg_disc_amount',
                 'si.sp_disc_amount',
                 'si.sales_tax_amount',
                 'si.further_tax_amount',
+                'si.mrp_amount',
+                'si.adv_tax_amount',
                 'si.total'
             )
             ->orderBy('s.created_at', 'desc')
@@ -3997,12 +4002,22 @@ class ReportingController extends Controller
 
         foreach ($query as $r) {
             $pieces = (float)($r->total_pieces > 0 ? $r->total_pieces : $r->qty);
-            $grossSale = (float)$r->price * $pieces;
+            $grossSale = (float)($r->gross_amount ?? 0);
             if ($grossSale <= 0) {
-                $grossSale = (float)$r->total + (float)($r->discount_amount ?? 0);
+                if ((float)($r->exclusive_gst_amount ?? 0) > 0) {
+                    $grossSale = (float)$r->exclusive_gst_amount + (float)($r->discount_amount ?? 0) + (float)($r->trade_activity ?? 0);
+                } else {
+                    $grossSale = (float)$r->price * $pieces;
+                    if ($grossSale <= 0) {
+                        $grossSale = (float)$r->total + (float)($r->discount_amount ?? 0);
+                    }
+                }
             }
             $custDisc = (float)($r->discount_amount > 0 ? $r->discount_amount : ((float)($r->reg_disc_amount ?? 0) + (float)($r->sp_disc_amount ?? 0)));
-            $taxAmt = (float)($r->sales_tax_amount ?? 0) + (float)($r->further_tax_amount ?? 0);
+            $taxAmt = (float)($r->sales_tax_amount ?? 0)
+                + (float)($r->further_tax_amount ?? 0)
+                + (float)($r->mrp_amount ?? 0)
+                + (float)($r->adv_tax_amount ?? 0);
             $netSale = (float)$r->total;
 
             $baseName = $r->item_name ?: ($r->manual_name ?: 'Item');
@@ -4495,11 +4510,12 @@ class ReportingController extends Controller
         }
 
         // Sale Return Discounts (Reg + Spl Disc Only Sale Ret.) in period
-        $saleReturnDisc = (float) DB::table('sale_returns')
-            ->when($branchFilter !== null, fn($q) => $q->where('branch_id', $branchFilter))
-            ->when($dateFrom, fn($q) => $q->whereDate('return_date', '>=', $dateFrom))
-            ->when($dateTo, fn($q) => $q->whereDate('return_date', '<=', $dateTo))
-            ->selectRaw('COALESCE(SUM(CASE WHEN (COALESCE(total_reg_discount,0) + COALESCE(total_sp_discount,0)) > 0 THEN (COALESCE(total_reg_discount,0) + COALESCE(total_sp_discount,0)) ELSE COALESCE(item_discount,0) END), 0) as ret_disc')
+        $saleReturnDisc = (float) DB::table('sale_returns as sr')
+            ->leftJoin('sales as sr_s', 'sr_s.id', '=', 'sr.sale_id')
+            ->when($branchFilter !== null, fn($q) => $q->whereRaw('COALESCE(sr.branch_id, sr_s.branch_id) = ?', [$branchFilter]))
+            ->when($dateFrom, fn($q) => $q->whereDate('sr.return_date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('sr.return_date', '<=', $dateTo))
+            ->selectRaw('COALESCE(SUM(CASE WHEN (COALESCE(sr.total_reg_discount,0) + COALESCE(sr.total_sp_discount,0)) > 0 THEN (COALESCE(sr.total_reg_discount,0) + COALESCE(sr.total_sp_discount,0)) ELSE COALESCE(sr.item_discount,0) END), 0) as ret_disc')
             ->value('ret_disc');
 
         // Misc Sale Activities (trade_activity from items + extra invoice discount from included sales)

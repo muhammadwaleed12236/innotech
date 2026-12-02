@@ -294,9 +294,13 @@ class SaleReturnController extends Controller
                 $headerReturnType = 'fresh';
             }
 
+            $sale = !empty($request->sale_id) ? Sale::with('items')->find($request->sale_id) : null;
+            $branchId = $sale?->branch_id ?? (auth()->user()?->branch_id ?? 1);
+
             // Create Sale Return Header
             $return = SaleReturn::create([
                 'sale_id' => $request->sale_id ?: null,
+                'branch_id' => $branchId,
                 'return_invoice' => $nextInvoice,
                 'customer_id' => $customerId,
                 'sales_officer_id' => $request->sales_officer_id ?: ($request->order_booker_id ?: null),
@@ -309,8 +313,6 @@ class SaleReturnController extends Controller
                 'remarks' => $remarksText,
                 'status' => 'posted',
             ]);
-
-            $sale = !empty($request->sale_id) ? Sale::with('items')->find($request->sale_id) : null;
             $now = Carbon::now();
             $movements = [];
             $subtotal = 0;
@@ -726,7 +728,7 @@ class SaleReturnController extends Controller
      */
     public function viewReturn($id)
     {
-        $return = SaleReturn::with(['customer', 'sale', 'items.product'])->findOrFail($id);
+        $return = SaleReturn::with(['customer', 'sale', 'warehouse', 'items.product'])->findOrFail($id);
         return view('admin_panel.sale.sale_return.show', compact('return'));
     }
 

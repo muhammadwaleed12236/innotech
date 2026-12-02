@@ -14,6 +14,7 @@ class SaleReturn extends Model
 
     protected $fillable = [
         'sale_id',
+        'branch_id',
         'return_invoice',
         'customer_id',
         'sales_officer_id',
