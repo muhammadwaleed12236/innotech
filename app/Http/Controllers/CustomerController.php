@@ -114,14 +114,20 @@ class CustomerController extends Controller
 
         $query = Customer::with('customFieldValues')->latest();
 
-        // Keyword search
+        // Keyword search (also searches city/province/area and custom tax fields)
         if ($request->filled('search')) {
             $s = trim($request->search);
             $query->where(function ($q) use ($s) {
                 $q->where('customer_name', 'like', "%{$s}%")
                   ->orWhere('customer_id', 'like', "%{$s}%")
                   ->orWhere('mobile', 'like', "%{$s}%")
-                  ->orWhere('address', 'like', "%{$s}%");
+                  ->orWhere('address', 'like', "%{$s}%")
+                  ->orWhere('city', 'like', "%{$s}%")
+                  ->orWhere('province', 'like', "%{$s}%")
+                  ->orWhere('area', 'like', "%{$s}%")
+                  ->orWhereHas('customFieldValues', function ($cf) use ($s) {
+                      $cf->where('value', 'like', "%{$s}%");
+                  });
             });
         }
 
@@ -141,9 +147,11 @@ class CustomerController extends Controller
         }
 
         // Dynamic Field Filters
+        $handledFilterKeys = [];
         foreach ($searchFields as $sf) {
             $k = $sf->field_key;
             if ($request->filled($k)) {
+                $handledFilterKeys[$k] = true;
                 $val = trim($request->input($k));
                 if ($sf->is_system && $sf->system_column) {
                     $query->where($sf->system_column, $val);
@@ -156,9 +164,41 @@ class CustomerController extends Controller
             }
         }
 
+        // Ensure core filter inputs work even if disabled in dynamic search config
+        foreach (['province', 'city', 'area', 'customer_type', 'zone', 'status'] as $sysCol) {
+            if (empty($handledFilterKeys[$sysCol]) && $request->filled($sysCol)) {
+                $query->where($sysCol, trim($request->input($sysCol)));
+            }
+        }
+        if (empty($handledFilterKeys['filer_type']) && $request->filled('filer_type')) {
+            $fVal = trim($request->input('filer_type'));
+            $query->where(function ($q) use ($fVal) {
+                $q->where('filer_type', $fVal)
+                  ->orWhereHas('customFieldValues', function ($cf) use ($fVal) {
+                      $cf->where('value', $fVal);
+                  });
+            });
+        }
+
         $customers = $query->get();
 
-        return view('admin_panel.customers.index', compact('customers', 'listFields', 'searchFields', 'dropdownLookups'));
+        $stats = [
+            'total_customers' => Customer::count(),
+            'active_customers' => Customer::where('status', 'active')->count(),
+            'total_balance' => (float) Customer::sum('previous_balance'),
+            'total_cities' => Customer::whereNotNull('city')->where('city', '!=', '')->distinct('city')->count('city'),
+        ];
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'count' => $customers->count(),
+                'rows_html' => view('admin_panel.customers.partials.table_rows', compact('customers'))->render(),
+                'mobile_html' => view('admin_panel.customers.partials.mobile_cards', compact('customers'))->render(),
+            ]);
+        }
+
+        return view('admin_panel.customers.index', compact('customers', 'listFields', 'searchFields', 'dropdownLookups', 'stats'));
     }
 
     public function toggleStatus($id)
