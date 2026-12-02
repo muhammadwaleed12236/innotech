@@ -70,13 +70,6 @@
                     title="View Full Details">
                     <i class="fas fa-eye"></i>
                 </button>
-                @can('customers.view')
-                    <a href="{{ route('customer.payments') }}"
-                        class="btn-action btn-pay"
-                        title="Customer Payments">
-                        <i class="fas fa-money-bill-wave"></i>
-                    </a>
-                @endcan
                 @can('customers.edit')
                     <a href="{{ route('customers.edit', $c->id) }}"
                         class="btn-action btn-edit"

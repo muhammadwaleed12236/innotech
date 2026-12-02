@@ -35,11 +35,6 @@ class SaleController extends Controller
             $query->where('branch_id', $request->branch_id);
         }
 
-        // Apply Status Filter
-        if ($request->has('status') && $request->status != 'all') {
-            $query->where('sale_status', $request->status);
-        }
-
         // Helper for flexible date parsing
         $parseDate = function ($dateStr) {
             if (empty($dateStr)) return null;
@@ -99,6 +94,26 @@ class SaleController extends Controller
             $query->where('customer_id', $request->customer_id);
         }
 
+        // Snapshot status tab counts before applying status filter so tabs always stay accurate
+        $tabStatusQuery = (clone $query)
+            ->selectRaw('sale_status, COUNT(*) as cnt')
+            ->groupBy('sale_status')
+            ->pluck('cnt', 'sale_status');
+
+        $tabCounts = [
+            'all' => (int) $tabStatusQuery->sum(),
+            'posted' => (int) ($tabStatusQuery['posted'] ?? 0),
+            'draft' => (int) ($tabStatusQuery['draft'] ?? 0),
+            'booked' => (int) ($tabStatusQuery['booked'] ?? 0),
+            'quotation' => (int) ($tabStatusQuery['quotation'] ?? 0),
+            'returned' => (int) (($tabStatusQuery['returned'] ?? 0) + ($tabStatusQuery['1'] ?? 0)),
+        ];
+
+        // Apply Status Filter
+        if ($request->filled('status') && $request->status !== 'all') {
+            $query->where('sale_status', $request->status);
+        }
+
         // Order By (Most recent / newest on top)
         $orderBy = $request->input('order_by', 'id');
         if ($orderBy === 'invoice_no') {
@@ -124,14 +139,15 @@ class SaleController extends Controller
         if ($request->ajax()) {
             return response()->json([
                 'html' => view('admin_panel.sale.partials.sales_table_body', compact('sales'))->render(),
-                'stats' => $stats
+                'stats' => $stats,
+                'tab_counts' => $tabCounts,
             ]);
         }
 
         // Load all customers for filter dropdown
         $customers = Customer::orderBy('customer_name')->get();
 
-        return view('admin_panel.sale.index', compact('sales', 'customers', 'stats'));
+        return view('admin_panel.sale.index', compact('sales', 'customers', 'stats', 'tabCounts'));
     }
 
     public function addsale()

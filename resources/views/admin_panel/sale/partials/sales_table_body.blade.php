@@ -1,265 +1,285 @@
-@foreach ($sales as $sale)
+@forelse ($sales as $sale)
     @php
         $pNames = 'N/A';
         if ($sale->items && $sale->items->count() > 0) {
             $pNames = $sale->items
-                ->map(fn($item) => optional($item->product)->item_name ?? '?')
+                ->map(fn($item) => optional($item->product)->item_name ?? ($item->product_name ?? 'Item'))
                 ->implode(', ');
         } elseif ($sale->product) {
             $pNames = $sale->product;
         }
 
-        $statusBadge = '<span class="badge badge-warning text-dark border border-warning">Draft</span>';
-        $isExchange = \Illuminate\Support\Str::startsWith($sale->reference, 'Exchange for');
-        
+        $isExchange = \Illuminate\Support\Str::startsWith((string) $sale->reference, 'Exchange for');
+        $statusHtml = '<span class="s-pill s-pill-draft">Draft</span>';
+
         if ($sale->sale_status === 'posted') {
             if ($sale->is_booking) {
-                $statusBadge = '<span class="badge badge-success border border-success"><i class="fas fa-check-circle me-1"></i>Confirmed Booking</span>';
+                $statusHtml = '<span class="s-pill s-pill-posted"><i class="fas fa-check-circle"></i> Confirmed</span>';
             } elseif ($isExchange) {
-                $statusBadge = '<span class="badge badge-info text-white border border-info"><i class="fas fa-exchange-alt me-1"></i>Exchange</span>';
+                $statusHtml = '<span class="s-pill s-pill-exchange"><i class="fas fa-exchange-alt"></i> Exchange</span>';
             } else {
-                $statusBadge = '<span class="badge badge-success border border-success">Posted</span>';
+                $statusHtml = '<span class="s-pill s-pill-posted">Posted</span>';
             }
         } elseif ($sale->sale_status === 'booked') {
-            $statusBadge = '<span class="badge badge-warning text-dark border border-warning"><i class="fas fa-bookmark me-1"></i>Booked</span>';
+            $statusHtml = '<span class="s-pill s-pill-booked"><i class="fas fa-bookmark"></i> Booked</span>';
         } elseif ($sale->sale_status === 'quotation') {
-            $statusBadge = '<span class="badge badge-primary text-white border border-primary"><i class="fas fa-file-alt me-1"></i>Quotation</span>';
-        } elseif ($sale->sale_status === 'returned') {
-            $statusBadge = '<span class="badge badge-danger border border-danger">Returned</span>';
-        } elseif ($sale->sale_status == 1) {
-            $statusBadge = '<span class="badge badge-danger border border-danger">Return</span>';
+            $statusHtml = '<span class="s-pill s-pill-quot"><i class="fas fa-file-alt"></i> Quotation</span>';
+        } elseif ($sale->sale_status === 'returned' || $sale->sale_status == 1) {
+            $statusHtml = '<span class="s-pill s-pill-returned">Returned</span>';
         } elseif ($sale->sale_status === null) {
-            $statusBadge = '<span class="badge badge-success border border-success">Sale</span>';
+            $statusHtml = '<span class="s-pill s-pill-posted">Sale</span>';
         }
 
-        if ($sale->returns && $sale->returns->count() > 0) {
-            $statusBadge .= '<br><small class="badge badge-danger border border-danger mt-1"><i class="fas fa-undo-alt me-1"></i> Partial Return</small>';
-        }
+        $inline_val = $sale->items ? (float) $sale->items->sum('discount_amount') : 0.0;
+        $add_val = (float) ($sale->total_extradiscount ?? 0);
+        $total_disc = $inline_val + $add_val;
 
-        $inline_val = $sale->items ? $sale->items->sum('discount_amount') : 0;
-        $bill_amount = $sale->total_bill_amount > 0 ? $sale->total_bill_amount : (float) $sale->per_total;
+        $bill_amount = $sale->total_bill_amount > 0 ? (float) $sale->total_bill_amount : (float) $sale->per_total;
         $gross_subtotal = $bill_amount + $inline_val;
-        $inline_pct = $gross_subtotal > 0 ? ($inline_val / $gross_subtotal) * 100 : 0;
 
-        $collected = $sale->cash - $sale->change;
-        $refunded = 0;
-        if (isset($isExchange) && $isExchange && $collected <= 0) {
-            $refundPayment = \App\Models\CustomerPayment::where('note', 'Refund Paid for POS Exchange #'.$sale->invoice_no)->first();
+        $collected = (float) $sale->cash - (float) $sale->change;
+        $refunded = 0.0;
+        if ($isExchange && $collected <= 0) {
+            $refundPayment = \App\Models\CustomerPayment::where('note', 'Refund Paid for POS Exchange #' . $sale->invoice_no)->first();
             if ($refundPayment) {
-                $refunded = $refundPayment->amount;
+                $refunded = (float) $refundPayment->amount;
             }
         }
+
+        $custName = optional($sale->customer_relation)->customer_name ?? 'Walk-in / N/A';
+        $custInitial = strtoupper(mb_substr(trim($custName), 0, 1)) ?: 'C';
+        $qtyDisplay = $sale->total_items > 0 ? $sale->total_items : ($sale->qty ?? 0);
     @endphp
 
-    {{-- Table Row --}}
-    <tr class="border-bottom-0 sale-row-clickable" data-invoice-url="{{ route('sales.invoice', $sale->id) }}" style="cursor: pointer;" title="Click to view Sale Invoice">
-        <td class="ps-3 fw-bold font-monospace">
-            @if ($sale->invoice_no)
-                <a href="{{ route('sales.invoice', $sale->id) }}" class="text-primary fw-bold text-decoration-none">{{ $sale->invoice_no }}</a>
-                <small class="text-muted d-block" style="font-size: 11px;">#{{ $sale->id }}</small>
-            @else
-                <a href="{{ route('sales.invoice', $sale->id) }}" class="text-muted text-decoration-none">#{{ $sale->id }}</a>
+    <tr class="sale-row-clickable" data-invoice-url="{{ route('sales.invoice', $sale->id) }}" title="Click row to open invoice">
+        <td class="pl-3">
+            <div class="d-flex align-items-center" style="gap: 6px;">
+                <a href="{{ route('sales.invoice', $sale->id) }}" class="s-inv-code">
+                    {{ $sale->invoice_no ?: ('#' . $sale->id) }}
+                </a>
+                {!! $statusHtml !!}
+            </div>
+            @if(!empty($sale->reference) || ($sale->returns && $sale->returns->count() > 0))
+                <div class="d-flex align-items-center mt-1" style="gap: 5px; font-size: 0.7rem;">
+                    @if(!empty($sale->reference))
+                        <span class="text-muted text-truncate" style="max-width: 130px;" title="M.Bill / Ref: {{ $sale->reference }}">
+                            Ref: {{ $sale->reference }}
+                        </span>
+                    @endif
+                    @if($sale->returns && $sale->returns->count() > 0)
+                        <span class="badge badge-danger px-1 py-0" style="font-size: 0.65rem;">Partial Ret.</span>
+                    @endif
+                </div>
             @endif
         </td>
         <td>
-            <div class="d-flex align-items-center">
-                <div class="avatar-circle bg-info-subtle text-info me-2 fw-bold d-flex align-items-center justify-content-center rounded-circle"
-                    style="width: 32px; height: 32px; font-size: 14px; background-color: #e0f2fe; color: #0369a1;">
-                    {{ strtoupper(substr(optional($sale->customer_relation)->customer_name ?? 'C', 0, 1)) }}
-                </div>
-                <span class="fw-medium text-dark">{{ optional($sale->customer_relation)->customer_name ?? 'N/A' }}</span>
+            <div class="s-cust-inline">
+                <span class="s-avatar-sm">{{ $custInitial }}</span>
+                <span class="s-cust-name font-weight-bold text-dark" title="{{ $custName }}">{{ $custName }}</span>
             </div>
         </td>
-        <td class="font-monospace text-dark">{{ $sale->reference ?? '-' }}</td>
-        <td title="{{ $pNames }}" class="text-muted small">
-            {{ \Illuminate\Support\Str::limit($pNames, 40) }}
+        <td>
+            <span class="s-items-preview" title="{{ $pNames }}">
+                {{ \Illuminate\Support\Str::limit($pNames, 34) }}
+            </span>
         </td>
-        <td class="text-center font-monospace">
-            {{ $sale->total_items > 0 ? $sale->total_items : $sale->qty }}
+        <td class="text-center font-weight-bold text-dark" style="font-variant-numeric: tabular-nums;">
+            {{ number_format((float) $qtyDisplay, 0) }}
         </td>
-        <td class="text-end fw-bold text-dark font-monospace">
+        <td class="text-right text-dark" style="font-variant-numeric: tabular-nums;">
             Rs. {{ number_format($gross_subtotal, 2) }}
         </td>
-        <td class="text-end text-dark font-monospace">
-            Rs. {{ number_format($inline_val, 2) }}
-            @if ($inline_val > 0)
-                <div class="text-muted small mt-1" style="font-size: 10px;">({{ number_format($inline_pct, 1) }}%)</div>
-            @endif
-        </td>
-        <td class="text-end text-dark font-monospace">
-            @if ($sale->total_extradiscount > 0)
-                @php
-                    $add_val = $sale->total_extradiscount;
-                    $add_pct = $bill_amount > 0 ? ($add_val / $bill_amount) * 100 : 0;
-                @endphp
-                <span class="badge rounded-pill border px-2 py-1" style="background-color: #fff8e1; color: #b78103; border-color: #ffe082 !important; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
-                    <i class="fas fa-tag" style="font-size: 10px;"></i> Rs. {{ number_format($add_val, 2) }}
-                </span>
-                <div class="text-muted small mt-1" style="font-size: 10px;">({{ number_format($add_pct, 1) }}%)</div>
+        <td class="text-right" style="font-variant-numeric: tabular-nums;">
+            @if($total_disc > 0)
+                <span class="text-danger font-weight-bold">Rs. {{ number_format($total_disc, 2) }}</span>
+                @if($add_val > 0 && $inline_val > 0)
+                    <small class="d-block text-muted" style="font-size: 0.68rem;">+{{ number_format($add_val, 0) }} add</small>
+                @endif
             @else
-                <span class="text-muted">Rs. 0.00</span>
+                <span class="text-muted">0.00</span>
             @endif
         </td>
-        <td class="text-end text-success fw-bold font-monospace">
-            @if (isset($isExchange) && $isExchange)
+        <td class="text-right font-weight-bold" style="font-variant-numeric: tabular-nums;">
+            @if ($isExchange)
                 @if ($collected > 0)
-                    Rs. {{ number_format($collected, 2) }}
+                    <span class="text-success">Rs. {{ number_format($collected, 2) }}</span>
                 @elseif ($refunded > 0)
                     <span class="text-danger">-Rs. {{ number_format($refunded, 2) }}</span>
                 @else
-                    Rs. 0.00
+                    <span class="text-muted">Rs. 0.00</span>
                 @endif
-                <br><span class="badge badge-info text-white border border-info px-1 py-0 mt-1" style="font-size: 10px;"><i class="fas fa-exchange-alt me-1"></i>Exchange</span>
             @else
-                Rs. {{ number_format($sale->total_net, 2) }}
+                <span class="text-success">Rs. {{ number_format((float) $sale->total_net, 2) }}</span>
             @endif
         </td>
-        <td class="text-nowrap small text-muted">
-            {{ $sale->created_at ? $sale->created_at->format('d/m/Y') : '' }}
+        <td class="text-nowrap text-muted" style="font-size: 0.79rem;">
+            {{ $sale->created_at ? $sale->created_at->format('d/m/Y') : '—' }}
         </td>
-        <td class="pe-3 text-center">
-            <div class="d-inline-flex align-items-center gap-1">
-                <button type="button" class="btn btn-sm btn-light border text-info shadow-sm btn-view-sale-modal" data-id="{{ $sale->id }}" title="Quick View Sale Details & Taxes" style="height: 32px; width: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;">
+        <td class="pr-3 text-right">
+            <div class="s-row-actions">
+                <button type="button"
+                    class="btn-action btn-view btn-view-sale-modal"
+                    data-id="{{ $sale->id }}"
+                    title="Quick View Sale Details &amp; Taxes">
                     <i class="fas fa-eye"></i>
                 </button>
-                <div class="dropdown">
-                    <button class="btn btn-premium-action dropdown-toggle" type="button" data-toggle="dropdown" data-display="static" aria-expanded="false">
-                        <i class="fas fa-ellipsis-v small me-1"></i> Actions
+                @can('sales.view')
+                    <a href="{{ route('sales.invoice', $sale->id) }}"
+                        target="_blank"
+                        class="btn-action btn-print"
+                        title="Print / View Invoice">
+                        <i class="fas fa-print"></i>
+                    </a>
+                @endcan
+                <div class="dropdown d-inline-block">
+                    <button class="btn-action btn-more dropdown-toggle"
+                        type="button"
+                        data-toggle="dropdown"
+                        data-bs-toggle="dropdown"
+                        data-display="static"
+                        aria-expanded="false"
+                        title="More Actions">
+                        <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-right border-0 shadow-lg rounded-3">
                         @if ($sale->sale_status === 'quotation')
-                            {{-- Dedicated Quotation Actions: Convert to Sale, Edit, Cancel/Delete --}}
                             @can('sales.create')
                                 <li>
-                                    <form action="{{ route('sales.confirm', $sale->id) }}" method="POST" class="confirm-booking-form">
+                                    <form action="{{ route('sales.confirm', $sale->id) }}" method="POST" class="confirm-booking-form mb-0">
                                         @csrf
-                                        <button type="submit" class="dropdown-item text-success d-flex align-items-center gap-2 py-2 fw-semibold">
-                                            <i class="fas fa-check-circle fa-fw"></i> Convert to Sale
+                                        <button type="submit" class="dropdown-item text-success d-flex align-items-center py-2 font-weight-bold confirm-booking-btn">
+                                            <i class="fas fa-check-circle fa-fw mr-2"></i> Convert to Sale
                                         </button>
                                     </form>
                                 </li>
                             @endcan
-
                             @can('sales.edit')
                                 <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.edit', $sale->id) }}?type=quotation">
-                                        <i class="fas fa-edit text-primary fa-fw"></i> Edit
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.edit', $sale->id) }}?type=quotation">
+                                        <i class="fas fa-edit text-primary fa-fw mr-2"></i> Edit Quotation
                                     </a>
                                 </li>
                             @endcan
-
                             @can('sales.view')
                                 <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.invoice', $sale->id) }}" target="_blank">
-                                        <i class="fas fa-file-invoice text-info fa-fw"></i> Print Quotation
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.invoice', $sale->id) }}" target="_blank">
+                                        <i class="fas fa-file-invoice text-info fa-fw mr-2"></i> Print Quotation
                                     </a>
                                 </li>
                             @endcan
-
                             @can('sales.delete')
                                 <li><hr class="dropdown-divider my-1"></li>
                                 <li>
-                                    <button type="button" class="dropdown-item text-danger d-flex align-items-center gap-2 py-2 fw-semibold btn-delete-sale" data-id="{{ $sale->id }}" data-invoice="{{ $sale->invoice_no ?: ('#' . $sale->id) }}" data-is-quotation="1">
-                                        <i class="fas fa-trash-alt fa-fw"></i> Delete Quotation
+                                    <button type="button" class="dropdown-item text-danger d-flex align-items-center py-2 font-weight-bold btn-delete-sale"
+                                        data-id="{{ $sale->id }}"
+                                        data-invoice="{{ $sale->invoice_no ?: ('#' . $sale->id) }}"
+                                        data-is-quotation="1">
+                                        <i class="fas fa-trash-alt fa-fw mr-2"></i> Delete Quotation
                                     </button>
                                 </li>
                             @endcan
                         @else
-                        @can('sales.edit')
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.edit', $sale->id) }}">
-                                    <i class="fas fa-edit text-primary fa-fw"></i> {{ ($sale->source ?? 'invoice') === 'pos' ? 'Edit (Simple)' : 'Edit' }}
-                                </a>
-                            </li>
-                            @if (($sale->source ?? 'invoice') === 'pos')
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('pos.index') }}?edit_id={{ $sale->id }}">
-                                    <i class="fas fa-cash-register text-success fa-fw"></i> Edit (POS Sale)
-                                </a>
-                            </li>
-                            @endif
-                        @endcan
-
-                        @if (in_array($sale->sale_status, ['draft', 'booked']))
-                            @can('sales.create')
+                            @can('sales.edit')
                                 <li>
-                                    <form action="{{ route('sales.confirm', $sale->id) }}" method="POST" class="confirm-booking-form">
-                                        @csrf
-                                        <button type="submit" class="dropdown-item text-success d-flex align-items-center gap-2 py-2">
-                                            <i class="fas fa-check-circle fa-fw"></i> Confirm to Post
-                                        </button>
-                                    </form>
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.edit', $sale->id) }}">
+                                        <i class="fas fa-edit text-primary fa-fw mr-2"></i> {{ ($sale->source ?? 'invoice') === 'pos' ? 'Edit (Simple)' : 'Edit Invoice' }}
+                                    </a>
                                 </li>
+                                @if (($sale->source ?? 'invoice') === 'pos')
+                                    <li>
+                                        <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('pos.index') }}?edit_id={{ $sale->id }}">
+                                            <i class="fas fa-cash-register text-success fa-fw mr-2"></i> Edit (POS Sale)
+                                        </a>
+                                    </li>
+                                @endif
                             @endcan
-                        @endif
 
-                        <li><hr class="dropdown-divider"></li>
-
-                        @can('sales.view')
-                            @if (($sale->source ?? 'invoice') === 'pos')
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2 btn-view-sale-modal" href="javascript:void(0)" data-id="{{ $sale->id }}">
-                                    <i class="fas fa-eye text-info fa-fw"></i> Quick Details
-                                </a>
-                            </li>
+                            @if (in_array($sale->sale_status, ['draft', 'booked']))
+                                @can('sales.create')
+                                    <li>
+                                        <form action="{{ route('sales.confirm', $sale->id) }}" method="POST" class="confirm-booking-form mb-0">
+                                            @csrf
+                                            <button type="submit" class="dropdown-item text-success d-flex align-items-center py-2 font-weight-bold confirm-booking-btn">
+                                                <i class="fas fa-check-circle fa-fw mr-2"></i> Confirm to Post
+                                            </button>
+                                        </form>
+                                    </li>
+                                @endcan
                             @endif
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.invoice', $sale->id) }}" target="_blank">
-                                    <i class="fas fa-file-invoice text-info fa-fw"></i> View Invoice
-                                </a>
-                            </li>
-                            @if (($sale->source ?? 'invoice') === 'pos')
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.invoice', $sale->id) }}?print=letterhead" target="_blank">
-                                    <i class="fas fa-file-alt text-primary fa-fw"></i> Print (Letterhead)
-                                </a>
-                            </li>
-                            @endif
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.invoice', ['id' => $sale->id, 'type' => 'estimate']) }}" target="_blank">
-                                    <i class="fas fa-calculator text-secondary fa-fw"></i> View Estimate
-                                </a>
-                            </li>
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.dc', $sale->id) }}" target="_blank">
-                                    <i class="fas fa-shipping-fast text-warning fa-fw"></i> Delivery Challan (DC)
-                                </a>
-                            </li>
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.dc_thermal', $sale->id) }}" target="_blank">
-                                    <i class="fas fa-truck text-muted fa-fw"></i> DC Thermal
-                                </a>
-                            </li>
-                            <li>
-                                <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('sales.receipt', $sale->id) }}" target="_blank">
-                                    <i class="fas fa-receipt text-success fa-fw"></i> Receipt
-                                </a>
-                            </li>
-                        @endcan
 
-                        @if ($sale->sale_status !== 'returned')
-                            @can('sales.create')
-                                <li><hr class="dropdown-divider"></li>
+                            <li><hr class="dropdown-divider my-1"></li>
+
+                            @can('sales.view')
                                 <li>
-                                    <a class="dropdown-item d-flex align-items-center gap-2 py-2 text-danger" href="{{ route('sale.return.show', $sale->id) }}">
-                                        <i class="fas fa-undo fa-fw"></i> Return Sale
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.invoice', $sale->id) }}" target="_blank">
+                                        <i class="fas fa-file-invoice text-info fa-fw mr-2"></i> View Invoice
+                                    </a>
+                                </li>
+                                @if (($sale->source ?? 'invoice') === 'pos')
+                                    <li>
+                                        <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.invoice', $sale->id) }}?print=letterhead" target="_blank">
+                                            <i class="fas fa-file-alt text-primary fa-fw mr-2"></i> Print (Letterhead)
+                                        </a>
+                                    </li>
+                                @endif
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.invoice', ['id' => $sale->id, 'type' => 'estimate']) }}" target="_blank">
+                                        <i class="fas fa-calculator text-secondary fa-fw mr-2"></i> View Estimate
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.dc', $sale->id) }}" target="_blank">
+                                        <i class="fas fa-shipping-fast text-warning fa-fw mr-2"></i> Delivery Challan (DC)
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.dc_thermal', $sale->id) }}" target="_blank">
+                                        <i class="fas fa-truck text-muted fa-fw mr-2"></i> DC Thermal
+                                    </a>
+                                </li>
+                                <li>
+                                    <a class="dropdown-item d-flex align-items-center py-2" href="{{ route('sales.receipt', $sale->id) }}" target="_blank">
+                                        <i class="fas fa-receipt text-success fa-fw mr-2"></i> Receipt
                                     </a>
                                 </li>
                             @endcan
-                        @endif
 
-                        @can('sales.delete')
-                            <li><hr class="dropdown-divider my-1"></li>
-                            <li>
-                                <button type="button" class="dropdown-item text-danger d-flex align-items-center gap-2 py-2 fw-semibold btn-delete-sale" data-id="{{ $sale->id }}" data-invoice="{{ $sale->invoice_no ?: ('#' . $sale->id) }}" data-is-quotation="0">
-                                    <i class="fas fa-trash-alt fa-fw"></i> Delete Invoice
-                                </button>
-                            </li>
-                        @endcan
+                            @if ($sale->sale_status !== 'returned')
+                                @can('sales.create')
+                                    <li><hr class="dropdown-divider my-1"></li>
+                                    <li>
+                                        <a class="dropdown-item d-flex align-items-center py-2 text-danger" href="{{ route('sale.return.show', $sale->id) }}">
+                                            <i class="fas fa-undo fa-fw mr-2"></i> Return Sale
+                                        </a>
+                                    </li>
+                                @endcan
+                            @endif
+
+                            @can('sales.delete')
+                                <li><hr class="dropdown-divider my-1"></li>
+                                <li>
+                                    <button type="button" class="dropdown-item text-danger d-flex align-items-center py-2 font-weight-bold btn-delete-sale"
+                                        data-id="{{ $sale->id }}"
+                                        data-invoice="{{ $sale->invoice_no ?: ('#' . $sale->id) }}"
+                                        data-is-quotation="0">
+                                        <i class="fas fa-trash-alt fa-fw mr-2"></i> Delete Invoice
+                                    </button>
+                                </li>
+                            @endcan
                         @endif
                     </ul>
                 </div>
             </div>
         </td>
     </tr>
-@endforeach
+@empty
+    <tr class="empty-row">
+        <td colspan="9" class="text-center py-5">
+            <div class="text-muted">
+                <i class="fas fa-file-invoice fa-2x mb-2 text-secondary" style="opacity: 0.35;"></i>
+                <div class="font-weight-bold" style="font-size: 0.95rem;">No Sales Invoices Found</div>
+                <small>Try adjusting your status tab, date range, or search filters.</small>
+            </div>
+        </td>
+    </tr>
+@endforelse

@@ -495,7 +495,6 @@
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
     }
     .cust-row-actions .btn-action.btn-view:hover   { background: #eff6ff; color: #2563eb; border-color: #bfdbfe; }
-    .cust-row-actions .btn-action.btn-pay:hover    { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
     .cust-row-actions .btn-action.btn-edit:hover   { background: #eef2ff; color: #4f46e5; border-color: #c7d2fe; }
     .cust-row-actions .btn-action.btn-delete:hover { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
 
@@ -559,7 +558,7 @@
     }
     .cust-mcard-actions {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
         gap: 7px;
         margin-top: 8px;
         padding-top: 8px;
@@ -606,9 +605,6 @@
             @can('customers.view')
                 <a href="{{ route('customers.ledger') }}" class="btn-cust-sub" title="Customer Ledgers">
                     <i class="fas fa-book text-primary"></i> Ledger
-                </a>
-                <a href="{{ route('customer.payments') }}" class="btn-cust-sub" title="Customer Payments">
-                    <i class="fas fa-money-bill-wave text-success"></i> Payments
                 </a>
             @endcan
 
@@ -809,7 +805,7 @@
                             <th>Location</th>
                             <th class="text-right">Balance</th>
                             <th class="text-center" style="width: 85px;">Status</th>
-                            <th class="text-right pr-3" style="width: 160px;">Actions</th>
+                            <th class="text-right pr-3" style="width: 130px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="customersTableBody">

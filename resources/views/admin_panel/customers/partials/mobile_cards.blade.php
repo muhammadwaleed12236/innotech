@@ -48,11 +48,6 @@
                     <i class="fas fa-edit mr-1"></i> Edit
                 </a>
             @endcan
-            @can('customers.view')
-                <a href="{{ route('customer.payments') }}" class="btn btn-sm btn-outline-info">
-                    <i class="fas fa-money-bill-wave mr-1"></i> Pay
-                </a>
-            @endcan
         </div>
     </div>
 @empty
