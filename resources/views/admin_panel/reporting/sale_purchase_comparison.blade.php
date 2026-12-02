@@ -27,6 +27,7 @@
                     <button type="button" id="btnReset" class="btn btn-light border btn-sm fw-bold">Reset</button>
                     <button type="button" id="btnExportExcel" class="btn btn-success btn-sm fw-bold"><i class="fas fa-file-excel me-1"></i> Excel</button>
                     <button type="button" onclick="window.print()" class="btn btn-danger btn-sm fw-bold"><i class="fas fa-file-pdf me-1"></i> PDF</button>
+                    <a href="{{ route('report.item_tax_discount_comparison') }}" class="btn btn-outline-primary btn-sm fw-bold"><i class="fas fa-table-list me-1"></i> Item-Wise Tax &amp; Disc Report</a>
                 </div>
             </div>
         </div>

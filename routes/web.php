@@ -620,6 +620,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/report/customer-valuation-audit/fetch', [ReportingController::class, 'fetchCustomerValuationAudit'])->name('report.customer_valuation_audit.fetch');
     Route::get('/report/sale-purchase-comparison', [ReportingController::class, 'salePurchaseComparison'])->name('report.sale_purchase_comparison');
     Route::get('/report/sale-purchase-comparison/fetch', [ReportingController::class, 'fetchSalePurchaseComparison'])->name('report.sale_purchase_comparison.fetch');
+    Route::get('/report/item-tax-discount-comparison', [ReportingController::class, 'itemTaxDiscountComparison'])->name('report.item_tax_discount_comparison');
+    Route::get('/report/item-tax-discount-comparison/fetch', [ReportingController::class, 'fetchItemTaxDiscountComparison'])->name('report.item_tax_discount_comparison.fetch');
 
     Route::get('/report/trial-balance', [ReportingController::class, 'trial_balance_report'])->name('report.trial_balance');
     Route::get('/report/trial-balance-fetch', [ReportingController::class, 'fetch_trial_balance'])->name('report.trial_balance.fetch');

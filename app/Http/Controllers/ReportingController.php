@@ -4109,6 +4109,724 @@ class ReportingController extends Controller
         ]);
     }
 
+    /**
+     * Render Purchase / Sale Discounts & Tax Comparison (Item Wise) Report (PDF pattern).
+     */
+    public function itemTaxDiscountComparison()
+    {
+        $branchScopeId = $this->getBranchScopeId();
+        $branches = $branchScopeId === null
+            ? \App\Models\Branch::orderBy('name')->get()
+            : \App\Models\Branch::where('id', $branchScopeId)->get();
+        $categories = \App\Models\Category::orderBy('name')->get();
+
+        return view('admin_panel.reporting.item_tax_discount_comparison', compact('branches', 'categories'));
+    }
+
+    /**
+     * Fetch Purchase / Sale Discounts & Tax Comparison (Item Wise) JSON payload.
+     */
+    public function fetchItemTaxDiscountComparison(Request $request)
+    {
+        $scopeBranchId = $this->getBranchScopeId();
+        if ($scopeBranchId !== null) {
+            $branchFilter = $scopeBranchId;
+        } elseif ($request->filled('branch_id') && $request->branch_id !== 'all') {
+            $branchFilter = (int) $request->branch_id;
+        } else {
+            $branchFilter = null;
+        }
+
+        $dateFrom = $request->input('date_from');
+        $dateTo = $request->input('date_to');
+        $categoryId = $request->input('category_id');
+        $taxGroupFilter = $request->input('tax_group', 'all');
+        $groupMode = $request->input('group_mode', 'tax_schedule'); // 'tax_schedule' | 'tax_and_category'
+        $comparisonMode = $request->input('comparison_mode', 'matched_sold_qty'); // 'matched_sold_qty' | 'period_totals'
+        $search = trim((string) $request->input('search', ''));
+
+        // 1. Build Purchase Pools (Batch-exact + Product weighted-average per piece)
+        $purPools = $this->buildPurchaseComparisonPools($branchFilter, $dateFrom, $dateTo, $comparisonMode);
+
+        // 2. Query Posted/Returned Sale Items in period
+        $saleRowsRaw = DB::table('sale_items as si')
+            ->join('sales as s', 's.id', '=', 'si.sale_id')
+            ->leftJoin('products as prod', 'prod.id', '=', 'si.product_id')
+            ->leftJoin('categories as cat', 'cat.id', '=', DB::raw('COALESCE(si.category_id, prod.category_id)'))
+            ->leftJoin('tax_types as tt', 'tt.id', '=', 'prod.tax_type_id')
+            ->whereIn('s.sale_status', ['posted', 'returned'])
+            ->when($branchFilter !== null, fn($q) => $q->where('s.branch_id', $branchFilter))
+            ->when($dateFrom, fn($q) => $q->whereDate('s.created_at', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('s.created_at', '<=', $dateTo))
+            ->when($categoryId && $categoryId !== 'all', function ($q) use ($categoryId) {
+                $q->whereRaw('COALESCE(si.category_id, prod.category_id) = ?', [(int) $categoryId]);
+            })
+            ->select(
+                's.id as sale_id',
+                'si.product_id',
+                'prod.item_code',
+                'prod.item_name',
+                'prod.pieces_per_box as prod_ppb',
+                'prod.is_third_schedule as prod_is_third',
+                'prod.tax_type_id',
+                'si.product_name as manual_name',
+                'si.color as variant_color',
+                'si.batch_no',
+                'si.qty',
+                'si.total_pieces',
+                'si.price',
+                'si.gross_amount',
+                'si.exclusive_gst_amount',
+                'si.discount_amount',
+                'si.reg_disc_amount',
+                'si.sp_disc_amount',
+                'si.sales_tax_percent',
+                'si.sales_tax_amount',
+                'si.further_tax_amount',
+                'si.mrp_amount',
+                'si.adv_tax_amount',
+                'si.trade_activity',
+                'cat.name as category_name',
+                'tt.title as tax_title',
+                'tt.tax_applied_on',
+                'tt.mrp_tax_active',
+                'tt.st_sale_rate',
+                'tt.st_purchase_rate'
+            )
+            ->orderBy('prod.item_code')
+            ->orderBy('prod.item_name')
+            ->orderBy('si.batch_no')
+            ->get();
+
+        // Aggregate Sale items by (product_id / manual_name, normalized batch_no)
+        $aggregated = [];
+
+        foreach ($saleRowsRaw as $r) {
+            $pid = (int) ($r->product_id ?? 0);
+            $batchKey = strtoupper(trim((string) ($r->batch_no ?? '')));
+
+            $baseName = $r->item_name ?: ($r->manual_name ?: 'Item');
+            $displayItemName = $this->resolveComparisonItemTitle($baseName, $r->variant_color);
+            $itemCode = trim((string) ($r->item_code ?? ''));
+            if ($itemCode === '' && $pid > 0) {
+                $itemCode = str_pad((string) $pid, 4, '0', STR_PAD_LEFT);
+            }
+
+            if ($search !== '') {
+                $haystack = strtolower($itemCode . ' ' . $displayItemName . ' ' . $batchKey);
+                if (!str_contains($haystack, strtolower($search))) {
+                    continue;
+                }
+            }
+
+            $soldPieces = (float) ($r->total_pieces > 0 ? $r->total_pieces : $r->qty);
+            $grossAmt = (float) ($r->gross_amount ?? 0);
+            if ($grossAmt <= 0) {
+                $grossAmt = (float) $r->price * $soldPieces;
+                if ($grossAmt <= 0) {
+                    $grossAmt = (float) ($r->exclusive_gst_amount ?? 0) + (float) ($r->discount_amount ?? 0) + (float) ($r->trade_activity ?? 0);
+                }
+            }
+
+            $saleRegDisc = (float) ($r->reg_disc_amount ?? 0);
+            $saleSplDisc = (float) ($r->sp_disc_amount ?? 0);
+            if ($saleRegDisc == 0.0 && $saleSplDisc == 0.0 && (float) ($r->discount_amount ?? 0) > 0) {
+                $saleRegDisc = (float) $r->discount_amount;
+            }
+
+            $rawTaxTitle = strtoupper(trim((string) ($r->tax_title ?? '')));
+            $isNonThird = str_contains($rawTaxTitle, 'NON THIRD') || str_contains($rawTaxTitle, 'NON-THIRD') || str_contains($rawTaxTitle, 'NON 3RD');
+            $isSaleThird = !$isNonThird && (
+                (bool) ($r->prod_is_third ?? false)
+                || ($r->tax_applied_on === 'retail_value')
+                || (bool) ($r->mrp_tax_active ?? false)
+                || str_contains($rawTaxTitle, 'THIRD SCHEDULE')
+                || str_contains($rawTaxTitle, '3RD SCHEDULE')
+                || str_contains($rawTaxTitle, 'MRP')
+                || (float) ($r->mrp_amount ?? 0) > 0
+            );
+
+            $saleMrp = (float) ($r->mrp_amount ?? 0);
+            $saleSt = (float) ($r->sales_tax_amount ?? 0);
+            if ($isSaleThird && $saleMrp <= 0 && $saleSt > 0) {
+                $saleMrp = $saleSt;
+                $saleSt = 0.0;
+            }
+
+            $saleUrc = (float) ($r->further_tax_amount ?? 0);
+            $saleExc = 0.0;
+            $saleAdv = (float) ($r->adv_tax_amount ?? 0);
+            $rowTradeActivity = (float) ($r->trade_activity ?? 0);
+
+            $aggKey = ($pid > 0 ? $pid : ('M_' . md5($displayItemName))) . '|' . $batchKey;
+            if (!isset($aggregated[$aggKey])) {
+                $aggregated[$aggKey] = [
+                    'product_id' => $pid,
+                    'item_code' => $itemCode,
+                    'item_title' => $displayItemName,
+                    'batch_no' => trim((string) ($r->batch_no ?? '')),
+                    'norm_batch' => $batchKey,
+                    'category_name' => trim((string) ($r->category_name ?? '')),
+                    'tax_title' => $rawTaxTitle,
+                    'is_third' => $isSaleThird,
+                    'sale_gst_rate' => (float) ($r->sales_tax_percent ?: ($r->st_sale_rate ?? 0)),
+                    'sale_qty' => 0.0,
+                    'sale_amount' => 0.0,
+                    'sale_r_disc' => 0.0,
+                    'sale_s_disc' => 0.0,
+                    'sale_s_tax' => 0.0,
+                    'sale_mrp' => 0.0,
+                    'sale_urc' => 0.0,
+                    'sale_exc' => 0.0,
+                    'sale_adv' => 0.0,
+                    'pur_r_disc' => 0.0,
+                    'pur_s_disc' => 0.0,
+                    'pur_s_tax' => 0.0,
+                    'pur_mrp' => 0.0,
+                    'pur_urc' => 0.0,
+                    'pur_exc' => 0.0,
+                    'pur_adv' => 0.0,
+                    'pur_is_third' => false,
+                    'pur_gst_rate' => 0.0,
+                    'sale_ids' => [],
+                    'misc_activity' => 0.0,
+                ];
+            }
+
+            $aggregated[$aggKey]['sale_qty'] += $soldPieces;
+            $aggregated[$aggKey]['sale_amount'] += $grossAmt;
+            $aggregated[$aggKey]['sale_r_disc'] += $saleRegDisc;
+            $aggregated[$aggKey]['sale_s_disc'] += $saleSplDisc;
+            $aggregated[$aggKey]['sale_s_tax'] += $saleSt;
+            $aggregated[$aggKey]['sale_mrp'] += $saleMrp;
+            $aggregated[$aggKey]['sale_urc'] += $saleUrc;
+            $aggregated[$aggKey]['sale_exc'] += $saleExc;
+            $aggregated[$aggKey]['sale_adv'] += $saleAdv;
+            $aggregated[$aggKey]['sale_ids'][$r->sale_id] = true;
+            $aggregated[$aggKey]['misc_activity'] += $rowTradeActivity;
+            if ((float) ($r->sales_tax_percent ?? 0) > 0) {
+                $aggregated[$aggKey]['sale_gst_rate'] = (float) $r->sales_tax_percent;
+            }
+        }
+
+        // Attach Purchase figures (Matched to Sold Qty OR Actual Period Totals)
+        $matchedBatchKeys = [];
+        foreach ($aggregated as $aggKey => &$entry) {
+            $pid = $entry['product_id'];
+            $normBatch = $entry['norm_batch'];
+            $batchPoolKey = $pid . '|' . $normBatch;
+
+            if ($comparisonMode === 'period_totals') {
+                $matchedBatchKeys[$batchPoolKey] = true;
+                $src = $purPools['by_batch'][$batchPoolKey] ?? null;
+                if ($src) {
+                    $entry['pur_r_disc'] = $src['r_disc'];
+                    $entry['pur_s_disc'] = $src['s_disc'];
+                    $entry['pur_s_tax'] = $src['s_tax'];
+                    $entry['pur_mrp'] = $src['mrp'];
+                    $entry['pur_urc'] = $src['urc'];
+                    $entry['pur_exc'] = $src['exc'];
+                    $entry['pur_adv'] = $src['adv'];
+                    $entry['pur_is_third'] = $src['is_third'];
+                    $entry['pur_gst_rate'] = $src['gst_pct'];
+                }
+            } else {
+                // Matched to Sold Qty: exact batch pool first, fallback to product weighted-average
+                $src = ($normBatch !== '' && isset($purPools['by_batch'][$batchPoolKey]))
+                    ? $purPools['by_batch'][$batchPoolKey]
+                    : ($purPools['by_product'][$pid] ?? null);
+
+                if ($src && $src['pieces'] > 0) {
+                    $factor = $entry['sale_qty'] / $src['pieces'];
+                    $entry['pur_r_disc'] = $src['r_disc'] * $factor;
+                    $entry['pur_s_disc'] = $src['s_disc'] * $factor;
+                    $entry['pur_s_tax'] = $src['s_tax'] * $factor;
+                    $entry['pur_mrp'] = $src['mrp'] * $factor;
+                    $entry['pur_urc'] = $src['urc'] * $factor;
+                    $entry['pur_exc'] = $src['exc'] * $factor;
+                    $entry['pur_adv'] = $src['adv'] * $factor;
+                    $entry['pur_is_third'] = $src['is_third'];
+                    $entry['pur_gst_rate'] = $src['gst_pct'];
+                }
+            }
+        }
+        unset($entry);
+
+        // In 'period_totals' mode, also include purchases in period that had no sales in period
+        if ($comparisonMode === 'period_totals') {
+            foreach ($purPools['by_batch'] as $batchPoolKey => $pSrc) {
+                if (isset($matchedBatchKeys[$batchPoolKey])) {
+                    continue;
+                }
+                if ($categoryId && $categoryId !== 'all' && (int) ($pSrc['category_id'] ?? 0) !== (int) $categoryId) {
+                    continue;
+                }
+                if ($search !== '') {
+                    $haystack = strtolower(($pSrc['item_code'] ?? '') . ' ' . ($pSrc['item_title'] ?? '') . ' ' . ($pSrc['batch_no'] ?? ''));
+                    if (!str_contains($haystack, strtolower($search))) {
+                        continue;
+                    }
+                }
+                $aggregated[$batchPoolKey] = [
+                    'product_id' => $pSrc['product_id'],
+                    'item_code' => $pSrc['item_code'],
+                    'item_title' => $pSrc['item_title'],
+                    'batch_no' => $pSrc['batch_no'],
+                    'norm_batch' => strtoupper(trim((string) $pSrc['batch_no'])),
+                    'category_name' => $pSrc['category_name'],
+                    'tax_title' => $pSrc['tax_title'],
+                    'is_third' => $pSrc['is_third'],
+                    'sale_gst_rate' => 0.0,
+                    'sale_qty' => 0.0,
+                    'sale_amount' => 0.0,
+                    'sale_r_disc' => 0.0,
+                    'sale_s_disc' => 0.0,
+                    'sale_s_tax' => 0.0,
+                    'sale_mrp' => 0.0,
+                    'sale_urc' => 0.0,
+                    'sale_exc' => 0.0,
+                    'sale_adv' => 0.0,
+                    'pur_r_disc' => $pSrc['r_disc'],
+                    'pur_s_disc' => $pSrc['s_disc'],
+                    'pur_s_tax' => $pSrc['s_tax'],
+                    'pur_mrp' => $pSrc['mrp'],
+                    'pur_urc' => $pSrc['urc'],
+                    'pur_exc' => $pSrc['exc'],
+                    'pur_adv' => $pSrc['adv'],
+                    'pur_is_third' => $pSrc['is_third'],
+                    'pur_gst_rate' => $pSrc['gst_pct'],
+                    'sale_ids' => [],
+                    'misc_activity' => 0.0,
+                ];
+            }
+        }
+
+        // Classify rows into Tax Groups
+        $groupedRows = [];
+        $saleIdsInRange = [];
+        $totalMiscActivities = 0.0;
+        foreach ($aggregated as $row) {
+            [$baseGroup, $sortOrder, $groupLabel] = $this->classifyComparisonTaxGroup($row, $groupMode);
+            if ($taxGroupFilter && $taxGroupFilter !== 'all' && $baseGroup !== $taxGroupFilter) {
+                continue;
+            }
+
+            foreach (($row['sale_ids'] ?? []) as $sid => $present) {
+                $saleIdsInRange[$sid] = true;
+            }
+            $totalMiscActivities += (float) ($row['misc_activity'] ?? 0.0);
+
+            if (!isset($groupedRows[$groupLabel])) {
+                $groupedRows[$groupLabel] = [
+                    'sort_order' => $sortOrder,
+                    'group_name' => $groupLabel,
+                    'base_group' => $baseGroup,
+                    'rows' => [],
+                ];
+            }
+
+            // Round display values once at row level so Group Totals & Grand Summary sum identically
+            $groupedRows[$groupLabel]['rows'][] = [
+                'item_id' => $row['item_code'] ?: ($row['product_id'] ? str_pad((string) $row['product_id'], 4, '0', STR_PAD_LEFT) : '-'),
+                'item_title' => $row['item_title'],
+                'batch_no' => $row['batch_no'] ?: '-',
+                'sale_qty' => round($row['sale_qty'], 2),
+                'sale_amount' => round($row['sale_amount'], 2),
+                'sale_r_disc' => round($row['sale_r_disc'], 2),
+                'sale_s_disc' => round($row['sale_s_disc'], 2),
+                'sale_s_tax' => round($row['sale_s_tax'], 2),
+                'sale_mrp' => round($row['sale_mrp'], 2),
+                'sale_urc' => round($row['sale_urc'], 2),
+                'sale_exc' => round($row['sale_exc'], 2),
+                'sale_adv' => round($row['sale_adv'], 2),
+                'pur_r_disc' => round($row['pur_r_disc'], 2),
+                'pur_s_disc' => round($row['pur_s_disc'], 2),
+                'pur_s_tax' => round($row['pur_s_tax'], 2),
+                'pur_mrp' => round($row['pur_mrp'], 2),
+                'pur_urc' => round($row['pur_urc'], 2),
+                'pur_exc' => round($row['pur_exc'], 2),
+                'pur_adv' => round($row['pur_adv'], 2),
+            ];
+        }
+
+        // Sort groups and rows, assign sequential S.No, compute exact Group Totals & Grand Totals
+        uasort($groupedRows, function ($a, $b) {
+            if ($a['sort_order'] !== $b['sort_order']) {
+                return $a['sort_order'] <=> $b['sort_order'];
+            }
+            return strcmp($a['group_name'], $b['group_name']);
+        });
+
+        $sNo = 1;
+        $metricKeys = [
+            'sale_qty', 'sale_amount', 'sale_r_disc', 'sale_s_disc', 'sale_s_tax', 'sale_mrp', 'sale_urc', 'sale_exc', 'sale_adv',
+            'pur_r_disc', 'pur_s_disc', 'pur_s_tax', 'pur_mrp', 'pur_urc', 'pur_exc', 'pur_adv',
+        ];
+        $grand = array_fill_keys($metricKeys, 0.0);
+        $finalGroups = [];
+
+        foreach ($groupedRows as $grp) {
+            usort($grp['rows'], fn($a, $b) => strcmp($a['item_id'] . $a['item_title'] . $a['batch_no'], $b['item_id'] . $b['item_title'] . $b['batch_no']));
+            $grpTotal = array_fill_keys($metricKeys, 0.0);
+
+            foreach ($grp['rows'] as &$r) {
+                $r['s_no'] = $sNo++;
+                foreach ($metricKeys as $mk) {
+                    $grpTotal[$mk] += $r[$mk];
+                    $grand[$mk] += $r[$mk];
+                }
+            }
+            unset($r);
+
+            foreach ($metricKeys as $mk) {
+                $grpTotal[$mk] = round($grpTotal[$mk], 2);
+            }
+
+            $finalGroups[] = [
+                'group_name' => $grp['group_name'],
+                'base_group' => $grp['base_group'],
+                'rows' => $grp['rows'],
+                'totals' => $grpTotal,
+            ];
+        }
+
+        foreach ($metricKeys as $mk) {
+            $grand[$mk] = round($grand[$mk], 2);
+        }
+
+        // Sale Return Discounts (Reg + Spl Disc Only Sale Ret.) in period
+        $saleReturnDisc = (float) DB::table('sale_returns')
+            ->when($branchFilter !== null, fn($q) => $q->where('branch_id', $branchFilter))
+            ->when($dateFrom, fn($q) => $q->whereDate('return_date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('return_date', '<=', $dateTo))
+            ->selectRaw('COALESCE(SUM(CASE WHEN (COALESCE(total_reg_discount,0) + COALESCE(total_sp_discount,0)) > 0 THEN (COALESCE(total_reg_discount,0) + COALESCE(total_sp_discount,0)) ELSE COALESCE(item_discount,0) END), 0) as ret_disc')
+            ->value('ret_disc');
+
+        // Misc Sale Activities (trade_activity from items + extra invoice discount from included sales)
+        $extraOrderDisc = !empty($saleIdsInRange)
+            ? (float) DB::table('sales')->whereIn('id', array_keys($saleIdsInRange))->sum('total_extradiscount')
+            : 0.0;
+        $miscActivities = round($totalMiscActivities + $extraOrderDisc, 2);
+
+        // Total Operating Expenses in period
+        $expV1 = (float) DB::table('expense_vouchers')
+            ->when($branchFilter !== null, fn($q) => $q->where('branch_id', $branchFilter))
+            ->when($dateFrom, fn($q) => $q->whereDate('entry_date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('entry_date', '<=', $dateTo))
+            ->sum('total_amount');
+        $expV2 = (float) DB::table('voucher_masters')
+            ->where('voucher_type', 'expense')
+            ->when($branchFilter !== null, fn($q) => $q->where('branch_id', $branchFilter))
+            ->when($dateFrom, fn($q) => $q->whereDate('date', '>=', $dateFrom))
+            ->when($dateTo, fn($q) => $q->whereDate('date', '<=', $dateTo))
+            ->sum('total_amount');
+        $totalExpenses = round($expV1 + $expV2, 2);
+
+        $summary = [
+            'sale_qty' => $grand['sale_qty'],
+            'sale_amount' => $grand['sale_amount'],
+            'reg_disc' => ['sale' => $grand['sale_r_disc'], 'purchase' => $grand['pur_r_disc'], 'diff' => round($grand['pur_r_disc'] - $grand['sale_r_disc'], 2)],
+            'spl_disc' => ['sale' => $grand['sale_s_disc'], 'purchase' => $grand['pur_s_disc'], 'diff' => round($grand['pur_s_disc'] - $grand['sale_s_disc'], 2)],
+            'sale_ret_disc' => ['sale' => round($saleReturnDisc, 2), 'purchase' => 0.0, 'diff' => round(-$saleReturnDisc, 2)],
+            'gst_tax' => ['sale' => $grand['sale_s_tax'], 'purchase' => $grand['pur_s_tax'], 'diff' => round($grand['pur_s_tax'] - $grand['sale_s_tax'], 2)],
+            'mrp' => ['sale' => $grand['sale_mrp'], 'purchase' => $grand['pur_mrp'], 'diff' => round($grand['pur_mrp'] - $grand['sale_mrp'], 2)],
+            'urc' => ['sale' => $grand['sale_urc'], 'purchase' => $grand['pur_urc'], 'diff' => round($grand['pur_urc'] - $grand['sale_urc'], 2)],
+            'exc_duty' => ['sale' => $grand['sale_exc'], 'purchase' => $grand['pur_exc'], 'diff' => round($grand['pur_exc'] - $grand['sale_exc'], 2)],
+            'adv_tax' => ['sale' => $grand['sale_adv'], 'purchase' => $grand['pur_adv'], 'diff' => round($grand['pur_adv'] - $grand['sale_adv'], 2)],
+            'misc_activities' => ['sale' => $miscActivities, 'purchase' => 0.0, 'diff' => round($miscActivities, 2)],
+            'total_expenses' => ['sale' => $totalExpenses, 'purchase' => 0.0, 'diff' => round($totalExpenses, 2)],
+        ];
+
+        $companyName = \App\Models\Setting::get('company_name', config('app.name', 'MS SALEEM & CO'));
+        if ($branchFilter !== null) {
+            $bName = \App\Models\Branch::where('id', $branchFilter)->value('name');
+            if ($bName) {
+                $companyName .= ' (' . $bName . ')';
+            }
+        }
+
+        return response()->json([
+            'meta' => [
+                'company_name' => $companyName,
+                'date_from' => $dateFrom ? date('d/m/Y', strtotime($dateFrom)) : 'All',
+                'date_to' => $dateTo ? date('d/m/Y', strtotime($dateTo)) : 'All',
+                'printed_at' => now()->format('d/m/Y h:i:sa'),
+                'comparison_mode' => $comparisonMode,
+                'total_items' => $sNo - 1,
+            ],
+            'groups' => $finalGroups,
+            'grand' => $grand,
+            'summary' => $summary,
+        ]);
+    }
+
+    /**
+     * Build per-batch and per-product weighted-average Purchase metrics pool.
+     */
+    private function buildPurchaseComparisonPools(?int $branchFilter, ?string $dateFrom, ?string $dateTo, string $comparisonMode): array
+    {
+        $query = DB::table('purchase_items as pi')
+            ->join('purchases as p', 'p.id', '=', 'pi.purchase_id')
+            ->leftJoin('products as prod', 'prod.id', '=', 'pi.product_id')
+            ->leftJoin('categories as cat', 'cat.id', '=', 'prod.category_id')
+            ->leftJoin('tax_types as tt', 'tt.id', '=', DB::raw('COALESCE(pi.tax_type_id, prod.tax_type_id)'))
+            ->whereNull('p.deleted_at')
+            ->whereIn('p.status_purchase', ['approved', 'posted', 'Returned', 'Partial'])
+            ->when($branchFilter !== null, fn($q) => $q->where('p.branch_id', $branchFilter));
+
+        if ($comparisonMode === 'period_totals') {
+            $query->when($dateFrom, fn($q) => $q->whereDate('p.purchase_date', '>=', $dateFrom))
+                  ->when($dateTo, fn($q) => $q->whereDate('p.purchase_date', '<=', $dateTo));
+        } elseif ($dateTo) {
+            $query->whereDate('p.purchase_date', '<=', $dateTo);
+        }
+
+        $rows = $query->select(
+            'pi.product_id',
+            'prod.item_code',
+            'prod.item_name',
+            'prod.category_id',
+            'prod.pieces_per_box as prod_ppb',
+            'prod.is_third_schedule as prod_is_third',
+            'pi.color as variant_color',
+            'pi.batch_no',
+            'pi.qty',
+            'pi.unit',
+            'pi.pieces_per_box',
+            'pi.size_mode',
+            'pi.boxes_qty',
+            'pi.loose_qty',
+            'pi.trade_value',
+            'pi.price',
+            'pi.item_discount',
+            'pi.our_disc_amount',
+            'pi.customer_disc_amount',
+            'pi.custom_disc_breakdown',
+            'pi.is_third_schedule as pi_is_third',
+            'pi.gst_percent',
+            'pi.gst_amount',
+            'pi.sales_tax_on_retail',
+            'pi.sales_tax_on_trade',
+            'pi.wht_amount as item_wht_amount',
+            'pi.wht_percent as item_wht_percent',
+            'pi.line_total',
+            'p.subtotal as pur_subtotal',
+            'p.discount as pur_discount',
+            'p.total_value_after_discount',
+            'p.total_gst',
+            'p.wht_percent as pur_wht_percent',
+            'p.wht_amount as pur_wht_amount',
+            'cat.name as category_name',
+            'tt.title as tax_title',
+            'tt.tax_applied_on',
+            'tt.mrp_tax_active'
+        )->get();
+
+        $byBatch = [];
+        $byProduct = [];
+
+        foreach ($rows as $r) {
+            $pid = (int) ($r->product_id ?? 0);
+            if ($pid <= 0) {
+                continue;
+            }
+
+            // Exact base-unit pieces purchased
+            $ppb = (float) ($r->pieces_per_box > 0 ? $r->pieces_per_box : ($r->prod_ppb > 0 ? $r->prod_ppb : 1));
+            if ($ppb <= 0) $ppb = 1.0;
+
+            $u = strtolower(trim((string) ($r->unit ?? '')));
+            $isPiece = in_array($u, ['pcs', 'pc', 'piece', 'pieces']);
+            $isCarton = in_array($u, ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl'])
+                || (!$isPiece && in_array($r->size_mode, ['by_cartons', 'by_bandal']));
+
+            if (in_array($u, ['gm', 'g', 'gram', 'grams'])) {
+                $pieces = ((float) $r->qty) / 1000.0;
+            } elseif ($isPiece) {
+                $pieces = (float) $r->qty;
+            } elseif ($isCarton) {
+                if ($r->boxes_qty > 0 || $r->loose_qty > 0) {
+                    $pieces = ((int) $r->boxes_qty * $ppb) + (int) $r->loose_qty;
+                } else {
+                    [$b, $l] = PurchaseController::parseCartonQty($r->qty);
+                    $pieces = ($b * $ppb) + $l;
+                }
+            } else {
+                $pieces = (float) $r->qty;
+            }
+
+            if ($pieces <= 0) {
+                continue;
+            }
+
+            $grossTp = (float) ($r->trade_value > 0 ? $r->trade_value : ((float) $r->price * (float) $r->qty));
+            $purRDisc = (float) ($r->our_disc_amount ?? 0);
+            $custDisc = (float) ($r->customer_disc_amount ?? 0);
+            $customArr = is_string($r->custom_disc_breakdown) ? (json_decode($r->custom_disc_breakdown, true) ?: []) : [];
+            $claimsDisc = 0.0;
+            foreach ($customArr as $cb) {
+                $claimsDisc += (float) ($cb['amount'] ?? 0);
+            }
+            $purSDisc = $custDisc + $claimsDisc;
+
+            if ($purRDisc <= 0 && $purSDisc <= 0 && (float) ($r->item_discount ?? 0) > 0) {
+                $purRDisc = (float) $r->item_discount;
+            }
+
+            // Include pro-rated order-level additional discount if set on header
+            if ((float) ($r->pur_discount ?? 0) > 0 && (float) ($r->pur_subtotal ?? 0) > 0) {
+                $purRDisc += ((float) $r->line_total / (float) $r->pur_subtotal) * (float) $r->pur_discount;
+            }
+
+            $rawTaxTitle = strtoupper(trim((string) ($r->tax_title ?? '')));
+            $isNonThird = str_contains($rawTaxTitle, 'NON THIRD') || str_contains($rawTaxTitle, 'NON-THIRD') || str_contains($rawTaxTitle, 'NON 3RD');
+            $isPurThird = !$isNonThird && (
+                (bool) ($r->pi_is_third ?? false)
+                || (bool) ($r->prod_is_third ?? false)
+                || ($r->tax_applied_on === 'retail_value')
+                || (bool) ($r->mrp_tax_active ?? false)
+                || str_contains($rawTaxTitle, 'THIRD SCHEDULE')
+                || str_contains($rawTaxTitle, '3RD SCHEDULE')
+                || (float) ($r->sales_tax_on_retail ?? 0) > 0
+            );
+
+            $purMrp = $isPurThird ? (float) ($r->sales_tax_on_retail > 0 ? $r->sales_tax_on_retail : ($r->gst_amount ?? 0)) : 0.0;
+            $purSt = !$isPurThird ? (float) ($r->sales_tax_on_trade > 0 ? $r->sales_tax_on_trade : ($r->gst_amount ?? 0)) : 0.0;
+            $totalTax = $purMrp + $purSt;
+
+            $beforeWht = max(0, $grossTp - $purRDisc - $purSDisc) + $totalTax;
+            $purAdv = 0.0;
+            if ((float) ($r->item_wht_amount ?? 0) > 0) {
+                $purAdv = (float) $r->item_wht_amount;
+            } elseif ((float) ($r->item_wht_percent ?? 0) > 0) {
+                $purAdv = round($beforeWht * ((float) $r->item_wht_percent / 100.0), 2);
+            } else {
+                $purBeforeWht = (float) ($r->total_value_after_discount ?? 0) + (float) ($r->total_gst ?? 0);
+                if ((float) ($r->pur_wht_amount ?? 0) > 0 && $purBeforeWht > 0) {
+                    $purAdv = ((float) $r->line_total / $purBeforeWht) * (float) $r->pur_wht_amount;
+                } elseif ((float) ($r->pur_wht_percent ?? 0) > 0) {
+                    $purAdv = round($beforeWht * ((float) $r->pur_wht_percent / 100.0), 2);
+                }
+            }
+
+            $rawBatch = trim((string) ($r->batch_no ?? ''));
+            $normBatch = strtoupper($rawBatch);
+            $batchPoolKey = $pid . '|' . $normBatch;
+            $itemCode = trim((string) ($r->item_code ?? '')) ?: str_pad((string) $pid, 4, '0', STR_PAD_LEFT);
+            $title = $this->resolveComparisonItemTitle($r->item_name ?: 'Item', $r->variant_color);
+
+            if (!isset($byBatch[$batchPoolKey])) {
+                $byBatch[$batchPoolKey] = [
+                    'product_id' => $pid,
+                    'item_code' => $itemCode,
+                    'item_title' => $title,
+                    'batch_no' => $rawBatch ?: '-',
+                    'category_id' => (int) ($r->category_id ?? 0),
+                    'category_name' => trim((string) ($r->category_name ?? '')),
+                    'tax_title' => $rawTaxTitle,
+                    'is_third' => $isPurThird,
+                    'gst_pct' => (float) ($r->gst_percent ?? 0),
+                    'pieces' => 0.0,
+                    'r_disc' => 0.0,
+                    's_disc' => 0.0,
+                    's_tax' => 0.0,
+                    'mrp' => 0.0,
+                    'urc' => 0.0,
+                    'exc' => 0.0,
+                    'adv' => 0.0,
+                ];
+            }
+            $byBatch[$batchPoolKey]['pieces'] += $pieces;
+            $byBatch[$batchPoolKey]['r_disc'] += $purRDisc;
+            $byBatch[$batchPoolKey]['s_disc'] += $purSDisc;
+            $byBatch[$batchPoolKey]['s_tax'] += $purSt;
+            $byBatch[$batchPoolKey]['mrp'] += $purMrp;
+            $byBatch[$batchPoolKey]['adv'] += $purAdv;
+
+            if (!isset($byProduct[$pid])) {
+                $byProduct[$pid] = [
+                    'is_third' => $isPurThird,
+                    'gst_pct' => (float) ($r->gst_percent ?? 0),
+                    'pieces' => 0.0,
+                    'r_disc' => 0.0,
+                    's_disc' => 0.0,
+                    's_tax' => 0.0,
+                    'mrp' => 0.0,
+                    'urc' => 0.0,
+                    'exc' => 0.0,
+                    'adv' => 0.0,
+                ];
+            }
+            $byProduct[$pid]['pieces'] += $pieces;
+            $byProduct[$pid]['r_disc'] += $purRDisc;
+            $byProduct[$pid]['s_disc'] += $purSDisc;
+            $byProduct[$pid]['s_tax'] += $purSt;
+            $byProduct[$pid]['mrp'] += $purMrp;
+            $byProduct[$pid]['adv'] += $purAdv;
+        }
+
+        return [
+            'by_batch' => $byBatch,
+            'by_product' => $byProduct,
+        ];
+    }
+
+    /**
+     * Resolve display item title with variant suffix if distinct from base item name.
+     */
+    private function resolveComparisonItemTitle(string $baseName, ?string $variantColor): string
+    {
+        if (empty($variantColor)) {
+            return $baseName;
+        }
+        $decoded = base64_decode($variantColor, true);
+        $vData = ($decoded !== false) ? json_decode($decoded, true) : null;
+        if (empty($vData) || !is_array($vData)) {
+            $vData = json_decode($variantColor, true);
+        }
+        if (!empty($vData) && is_array($vData)) {
+            $vName = trim((string) ($vData['name'] ?? ($vData['variant_name'] ?? '')));
+            if ($vName !== '' && strcasecmp($vName, $baseName) !== 0) {
+                return stripos($vName, $baseName) !== false ? $vName : ($baseName . ' — ' . $vName);
+            }
+        }
+        return $baseName;
+    }
+
+    /**
+     * Classify item into statutory Tax Group (3RD SCHEDULE, EXEMPT, GOOD AT REDUCED RATE, NON THIRD SCHEDULE).
+     */
+    private function classifyComparisonTaxGroup(array $row, string $groupMode): array
+    {
+        $rawTitle = strtoupper((string) ($row['tax_title'] ?? ''));
+        $isThird = (bool) ($row['is_third'] || $row['pur_is_third'] || $row['sale_mrp'] > 0 || $row['pur_mrp'] > 0);
+        $effRate = (float) ($row['sale_gst_rate'] > 0 ? $row['sale_gst_rate'] : ($row['pur_gst_rate'] ?? 0));
+
+        if ($isThird) {
+            $baseGroup = '3RD SCHEDULE';
+            $sortOrder = 1;
+        } elseif (
+            str_contains($rawTitle, 'EXEMPT')
+            || ($row['sale_s_tax'] <= 0 && $row['pur_s_tax'] <= 0 && $row['sale_mrp'] <= 0 && $row['pur_mrp'] <= 0 && $effRate == 0.0)
+        ) {
+            $baseGroup = 'EXEMPT';
+            $sortOrder = 2;
+        } elseif (str_contains($rawTitle, 'REDUCED') || ($effRate > 0 && $effRate < 18.0)) {
+            $baseGroup = 'GOOD AT REDUCED RATE';
+            $sortOrder = 3;
+        } else {
+            $baseGroup = 'NON THIRD SCHEDULE';
+            $sortOrder = 4;
+        }
+
+        $label = $baseGroup;
+        if ($groupMode === 'tax_and_category' && !empty($row['category_name'])) {
+            $label .= ' (' . strtoupper($row['category_name']) . ')';
+        }
+
+        return [$baseGroup, $sortOrder, $label];
+    }
+
     public function recovery_report()
     {
         return view('admin_panel.reporting.recovery_report');

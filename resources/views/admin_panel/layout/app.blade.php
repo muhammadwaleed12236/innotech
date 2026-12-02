@@ -1219,6 +1219,8 @@
                                                 Customer Sales Audit</a></li>
                                         <li><a href="{{ route('report.sale_purchase_comparison') }}"><i class="fa-solid fa-code-compare text-warning"></i>
                                                 Sale vs Purchase</a></li>
+                                        <li><a href="{{ route('report.item_tax_discount_comparison') }}"><i class="fa-solid fa-file-invoice-dollar text-success"></i>
+                                                Tax &amp; Disc Comparison (Item Wise)</a></li>
                                         <li><a href="{{ route('report.trial_balance') }}"><i class="fa-solid fa-scale-unbalanced-flip text-primary"></i>
                                                 Trial Balance</a></li>
                                         <li><a href="{{ route('report.general_ledger') }}"><i class="fa-solid fa-book-journal-whills text-info"></i>
