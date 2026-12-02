@@ -678,8 +678,8 @@
 
                         <!-- Settings Link -->
                         @canany(['settings.view', 'settings.read'])
-                            <a href="{{ route('settings.index') }}" class="d-none d-sm-flex align-items-center justify-content-center text-white-50 text-decoration-none" style="width: 28px; height: 28px; font-size: 15px;" title="Settings">
-                                <i class="fas fa-cog" style="color: #94a3b8;"></i>
+                            <a href="{{ route('settings.index') }}" class="d-none d-sm-flex align-items-center justify-content-center text-white text-decoration-none" style="width: 30px; height: 30px; font-size: 16px;" title="ERP Settings">
+                                <i class="fas fa-cog" style="color: #e2e8f0;"></i>
                             </a>
                         @endcanany
 
@@ -1372,6 +1372,25 @@
                                         @canany(['web_users.view', 'web_users.read'])
                                             <li><a href="{{ route('web_users.index') }}"><i class="fas fa-users"></i> Web Users</a></li>
                                         @endcan
+                                    </ul>
+                                </div>
+                            </li>
+                        @endcanany
+
+                        <!-- Settings Menu -->
+                        @canany(['settings.view', 'settings.read'])
+                            <li class="nav-item">
+                                <a href="{{ route('settings.index') }}" class="nav-link">
+                                    <i class="menu_icon fas fa-cog"></i>
+                                    <span class="menu-title">Settings</span>
+                                    <i class="menu-arrow"></i>
+                                </a>
+                                <div class="submenu">
+                                    <ul class="submenu-item">
+                                        <li><a href="{{ route('settings.index') }}"><i class="fas fa-sliders-h text-primary"></i> ERP &amp; Company Settings</a></li>
+                                        <li><a href="{{ route('settings.return-policy') }}"><i class="fas fa-undo-alt text-warning"></i> Return Policy Settings</a></li>
+                                        <li><a href="{{ route('settings.return-approvers') }}"><i class="fas fa-user-check text-success"></i> Return Approvers</a></li>
+                                        <li><a href="{{ route('dynamic_fields.index') }}"><i class="fas fa-table text-info"></i> Dynamic Fields Config</a></li>
                                     </ul>
                                 </div>
                             </li>
