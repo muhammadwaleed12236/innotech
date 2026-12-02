@@ -51,30 +51,48 @@
                                 <table class="table table-sm">
                                     <tr>
                                         <td class="fw-bold">Bill Amount:</td>
-                                        <td class="text-end">{{ number_format($return->bill_amount, 2) }}</td>
+                                        <td class="text-right">{{ number_format($return->bill_amount, 2) }}</td>
                                     </tr>
                                     <tr>
                                         <td class="fw-bold">Item Discount:</td>
-                                        <td class="text-end text-danger">-{{ number_format($return->item_discount, 2) }}
+                                        <td class="text-right text-danger">-{{ number_format($return->item_discount, 2) }}
                                         </td>
                                     </tr>
                                     <tr>
                                         <td class="fw-bold">Extra Discount:</td>
-                                        <td class="text-end text-danger">
+                                        <td class="text-right text-danger">
                                             -{{ number_format($return->extra_discount ?? 0, 2) }}</td>
                                     </tr>
+                                    @if(($return->total_sales_tax ?? 0) > 0)
+                                    <tr>
+                                        <td class="fw-bold">Sales Tax / MRP Tax:</td>
+                                        <td class="text-right text-success">+{{ number_format($return->total_sales_tax, 2) }}</td>
+                                    </tr>
+                                    @endif
+                                    @if(($return->total_further_tax ?? 0) > 0)
+                                    <tr>
+                                        <td class="fw-bold">Further Tax (URC):</td>
+                                        <td class="text-right text-success">+{{ number_format($return->total_further_tax, 2) }}</td>
+                                    </tr>
+                                    @endif
+                                    @if(($return->total_adv_tax ?? 0) > 0)
+                                    <tr>
+                                        <td class="fw-bold">Advance Tax:</td>
+                                        <td class="text-right text-success">+{{ number_format($return->total_adv_tax, 2) }}</td>
+                                    </tr>
+                                    @endif
                                     <tr class="border-top">
                                         <td class="fw-bold">Net Amount:</td>
-                                        <td class="text-end fw-bold text-primary">
+                                        <td class="text-right fw-bold text-primary">
                                             {{ number_format($return->net_amount, 2) }}</td>
                                     </tr>
                                     <tr>
                                         <td class="fw-bold">Refund Paid:</td>
-                                        <td class="text-end text-success">{{ number_format($return->paid, 2) }}</td>
+                                        <td class="text-right text-success">{{ number_format($return->paid, 2) }}</td>
                                     </tr>
                                     <tr>
                                         <td class="fw-bold">Balance:</td>
-                                        <td class="text-end {{ $return->balance > 0 ? 'text-danger' : 'text-success' }}">
+                                        <td class="text-right {{ $return->balance > 0 ? 'text-danger' : 'text-success' }}">
                                             {{ number_format($return->balance, 2) }}
                                         </td>
                                     </tr>

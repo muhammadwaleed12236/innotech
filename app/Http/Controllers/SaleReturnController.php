@@ -95,62 +95,111 @@ class SaleReturnController extends Controller
         $returnedQtyMap = [];
         foreach ($pastReturns as $sr) {
             foreach ($sr->items as $srItem) {
-                $key = (int)$srItem->product_id;
-                if (!isset($returnedQtyMap[$key])) {
-                    $returnedQtyMap[$key] = 0;
-                }
-                $returnedQtyMap[$key] += (float)$srItem->qty;
+                $key = (int) $srItem->product_id;
+                $returnedQtyMap[$key] = ($returnedQtyMap[$key] ?? 0) + (float) $srItem->qty;
             }
         }
-        
-        // Format sale items with complete FMCG packaging and return limits
-        $sale->items->each(function ($item) use ($returnedQtyMap) {
+        $remainingReturnedPool = $returnedQtyMap;
+
+        // Format sale items with exact billed pricing, taxes & return limits
+        $sale->items->each(function ($item) use (&$remainingReturnedPool) {
             $product = $item->product;
-            $ppb = ($product && (float)$product->pieces_per_box > 0) ? (int)$product->pieces_per_box : 1;
+            $ppb = ($product && (float) $product->pieces_per_box > 0) ? (int) $product->pieces_per_box : 1;
             $item->ppb = $ppb;
-            
+
             // Total sold pieces
-            $totalPieces = (float)($item->total_pieces ?: ($item->qty ?: 0));
+            $totalPieces = (float) ($item->total_pieces ?: ($item->qty ?: 0));
             $item->sold_total_pieces = $totalPieces;
             $item->sold_cartons = $ppb > 1 ? floor($totalPieces / $ppb) : 0;
-            $item->sold_loose = $ppb > 1 ? ($totalPieces % $ppb) : (int)$totalPieces;
-            
-            // Already returned
-            $prodId = (int)$item->product_id;
-            $alreadyReturned = (float)($returnedQtyMap[$prodId] ?? 0);
+            $item->sold_loose = $ppb > 1 ? ($totalPieces % $ppb) : (int) $totalPieces;
+
+            // Allocate previously returned qty sequentially across rows for the same product
+            $prodId = (int) $item->product_id;
+            $poolAvail = (float) ($remainingReturnedPool[$prodId] ?? 0);
+            $alreadyReturned = min($totalPieces, $poolAvail);
+            $remainingReturnedPool[$prodId] = max(0, $poolAvail - $alreadyReturned);
+
             $item->already_returned_pieces = $alreadyReturned;
             $item->already_returned_cartons = $ppb > 1 ? floor($alreadyReturned / $ppb) : 0;
-            $item->already_returned_loose = $ppb > 1 ? ($alreadyReturned % $ppb) : (int)$alreadyReturned;
-            
+            $item->already_returned_loose = $ppb > 1 ? ($alreadyReturned % $ppb) : (int) $alreadyReturned;
+
             // Max returnable
             $maxReturnable = max(0, $totalPieces - $alreadyReturned);
             $item->max_returnable_pieces = $maxReturnable;
             $item->max_returnable_cartons = $ppb > 1 ? floor($maxReturnable / $ppb) : 0;
-            $item->max_returnable_loose = $ppb > 1 ? ($maxReturnable % $ppb) : (int)$maxReturnable;
-            
-            // Pricing & Rates
-            $tradeRate = (float)($item->price ?: ($product ? $product->trade_price : 0));
+            $item->max_returnable_loose = $ppb > 1 ? ($maxReturnable % $ppb) : (int) $maxReturnable;
+
+            // Exact original billed discounts, taxes & gross from sale_items snapshot
+            $origSalesTax = (float) ($item->sales_tax_amount ?? 0);
+            $origMrpTax = (float) ($item->mrp_amount ?? 0);
+            $origFurtherTax = (float) ($item->further_tax_amount ?? 0);
+            $origAdvTax = (float) ($item->adv_tax_amount ?? 0);
+            $origTaxTotal = round($origSalesTax + $origMrpTax + $origFurtherTax + $origAdvTax, 2);
+
+            $origRegDisc = (float) ($item->reg_disc_amount ?? 0);
+            $origSpDisc = (float) ($item->sp_disc_amount ?? 0);
+            if ($origRegDisc == 0.0 && $origSpDisc == 0.0 && (float) ($item->discount_amount ?? 0) > 0) {
+                $origRegDisc = (float) $item->discount_amount;
+            }
+            $origDisc = round($origRegDisc + $origSpDisc, 2);
+            $origTradeActivity = (float) ($item->trade_activity ?? 0);
+
+            $sizeMode = $product ? ($product->size_mode ?? 'by_pieces') : ($item->size_mode ?? 'by_pieces');
+            $origGross = (float) ($item->gross_amount ?? 0);
+            if ($origGross <= 0) {
+                if ((float) ($item->exclusive_gst_amount ?? 0) > 0) {
+                    $origGross = (float) $item->exclusive_gst_amount + $origDisc + $origTradeActivity;
+                } elseif ((float) ($item->total ?? 0) > 0) {
+                    $origGross = max(0, (float) $item->total - $origTaxTotal) + $origDisc + $origTradeActivity;
+                } else {
+                    $fallbackUnitPrice = (float) ($item->price ?: ($product ? $product->trade_price : 0));
+                    $isCtnMode = in_array($sizeMode, ['by_cartons', 'by_bandal', 'by_carton']) && $ppb > 1;
+                    $origGross = $isCtnMode ? (($totalPieces / $ppb) * $fallbackUnitPrice) : ($totalPieces * $fallbackUnitPrice);
+                }
+            }
+            $origGross = round($origGross, 2);
+            $origExclGst = max(0, round($origGross - $origDisc - $origTradeActivity, 2));
+            $origNet = (float) ($item->total > 0 ? $item->total : round($origExclGst + $origTaxTotal, 2));
+
+            // Exact per-piece & per-carton gross rate derived from original invoiced gross
+            $pieceRate = ($totalPieces > 0 && $origGross > 0)
+                ? round($origGross / $totalPieces, 6)
+                : (float) ($item->price ?: ($product ? ($product->sale_price_per_piece ?: $product->trade_price) : 0));
+            $tradeRate = $ppb > 1 ? round($pieceRate * $ppb, 2) : round($pieceRate, 2);
+
+            $item->piece_rate = $pieceRate;
             $item->trade_rate = $tradeRate;
-            $item->piece_rate = (float)($item->price_per_piece ?: ($ppb > 0 ? round($tradeRate / $ppb, 4) : $tradeRate));
-            
-            // Discount %
-            $regDisc = (float)($item->reg_disc_percent ?: ($item->discount_percent ?: 0));
-            $spDisc = (float)($item->sp_disc_percent ?: 0);
-            $item->total_disc_pct = $regDisc + $spDisc;
+
+            $item->orig_gross = $origGross;
+            $item->orig_reg_disc = round($origRegDisc, 2);
+            $item->orig_sp_disc = round($origSpDisc, 2);
+            $item->orig_disc = $origDisc;
+            $item->orig_trade_activity = round($origTradeActivity, 2);
+            $item->orig_sales_tax = round($origSalesTax, 2);
+            $item->orig_mrp_tax = round($origMrpTax, 2);
+            $item->orig_further_tax = round($origFurtherTax, 2);
+            $item->orig_adv_tax = round($origAdvTax, 2);
+            $item->orig_tax_total = $origTaxTotal;
+            $item->orig_net = round($origNet, 2);
+
+            $item->reg_disc_pct_eff = (float) ($item->reg_disc_percent ?: ($origGross > 0 && $origRegDisc > 0 ? round(($origRegDisc / $origGross) * 100, 2) : 0));
+            $item->sp_disc_pct_eff = (float) ($item->sp_disc_percent ?: ($origGross > 0 && $origSpDisc > 0 ? round(($origSpDisc / $origGross) * 100, 2) : 0));
+            $item->total_disc_pct = $item->reg_disc_pct_eff + $item->sp_disc_pct_eff;
             $item->discount_rate = $item->total_disc_pct;
-            
-            // Tax & MRP
+
+            // Tax & MRP metadata
             $taxType = $product ? $product->taxType : null;
-            $item->gst_rate = (float)($item->sales_tax_percent ?: ($taxType ? $taxType->getSaleGstRate() : 0));
-            $item->is_3rd = (bool)($item->mrp_amount > 0 || ($taxType && $taxType->isThirdSchedule()) || ($product && $product->is_third_schedule));
-            $item->mrp_rate = (float)($item->retail_price ?: ($product ? ($product->retail_price ?: $product->sale_price_per_piece) : 0));
-            
+            $item->gst_rate = (float) ($item->sales_tax_percent ?: ($origSalesTax > 0 && $origExclGst > 0 ? round(($origSalesTax / $origExclGst) * 100, 2) : ($taxType ? $taxType->getSaleGstRate() : 0)));
+            $item->further_tax_pct_eff = (float) ($item->further_tax_percent ?: ($origFurtherTax > 0 && $origExclGst > 0 ? round(($origFurtherTax / $origExclGst) * 100, 2) : 0));
+            $item->is_3rd = (bool) ($origMrpTax > 0 || ($taxType && $taxType->isThirdSchedule()) || ($product && $product->is_third_schedule));
+            $item->mrp_rate = (float) ($item->retail_price ?: ($product ? ($product->retail_price ?: $product->sale_price_per_piece) : 0));
+
             // Meta labels
             $item->item_title = $item->product_name ?: ($product ? $product->item_name : 'Product');
             $item->brand_title = $product && $product->brand ? $product->brand->name : ($product->brand_name ?? '');
             $item->unit_title = $product && $product->unit ? $product->unit->name : 'pc';
             $item->batch_title = $item->batch_no ?: '—';
-            $item->size_mode = $product ? ($product->size_mode ?? 'by_pieces') : ($item->size_mode ?? 'by_pieces');
+            $item->size_mode = $sizeMode;
         });
         
         return view('admin_panel.sale.sale_return.create', compact('sale', 'accounts', 'warehouses', 'returnedQtyMap'));
@@ -266,6 +315,12 @@ class SaleReturnController extends Controller
             $movements = [];
             $subtotal = 0;
             $totalItemDiscount = 0;
+            $sumRegDisc = 0;
+            $sumSpDisc = 0;
+            $sumSalesTax = 0;
+            $sumMrpTax = 0;
+            $sumFurtherTax = 0;
+            $sumAdvTax = 0;
 
             // Process Each Return Item
             foreach ($request->product_id as $idx => $productId) {
@@ -273,8 +328,17 @@ class SaleReturnController extends Controller
                 $qty = (float) ($request->total_pieces[$idx] ?? ($request->qty[$idx] ?? 0)); // Total pieces
                 if ($qty <= 0) continue;
 
-                $price = (float) ($request->trade_price[$idx] ?? ($request->price[$idx] ?? 0));
-                $itemDisc = (float) ($request->item_disc[$idx] ?? (($request->reg_disc_amt[$idx] ?? 0) + ($request->sp_disc_amt[$idx] ?? 0)));
+                $price = (float) ($request->price[$idx] ?? ($request->trade_price[$idx] ?? 0));
+                $rowRegDisc = (float) ($request->reg_disc_amt[$idx] ?? 0);
+                $rowSpDisc = (float) ($request->sp_disc_amt[$idx] ?? 0);
+                $itemDisc = (float) ($request->item_disc[$idx] ?? ($rowRegDisc + $rowSpDisc));
+                $rowSalesTax = (float) ($request->sales_tax_amount[$idx] ?? ($request->gst_pkr[$idx] ?? 0));
+                $rowMrpTax = (float) ($request->mrp_amount[$idx] ?? 0);
+                $rowFurtherTax = (float) ($request->further_tax_amount[$idx] ?? ($request->further_tax_pkr[$idx] ?? 0));
+                $rowAdvTax = (float) ($request->adv_tax_amount[$idx] ?? 0);
+                if ($rowSalesTax == 0.0 && $rowMrpTax == 0.0 && $rowFurtherTax == 0.0 && !empty($request->tax_amount[$idx])) {
+                    $rowSalesTax = (float) $request->tax_amount[$idx];
+                }
                 
                 // Get product for PPB and size_mode calculation
                 $product = Product::find($productId);
@@ -480,6 +544,12 @@ class SaleReturnController extends Controller
 
                 $subtotal += $lineTotal;
                 $totalItemDiscount += $itemDisc;
+                $sumRegDisc += $rowRegDisc;
+                $sumSpDisc += $rowSpDisc;
+                $sumSalesTax += $rowSalesTax;
+                $sumMrpTax += $rowMrpTax;
+                $sumFurtherTax += $rowFurtherTax;
+                $sumAdvTax += $rowAdvTax;
             }
 
             // Bulk Insert Stock Movements
@@ -487,11 +557,18 @@ class SaleReturnController extends Controller
                 DB::table('stock_movements')->insert($movements);
             }
 
-            $totalTax = (float)($request->total_sales_tax ?? 0) + (float)($request->total_further_tax ?? 0) + (float)($request->total_adv_tax ?? 0);
+            $finalSalesTax = $request->filled('total_sales_tax') ? (float) $request->total_sales_tax : round($sumSalesTax + $sumMrpTax, 2);
+            $finalFurtherTax = $request->filled('total_further_tax') ? (float) $request->total_further_tax : round($sumFurtherTax, 2);
+            $finalAdvTax = $request->filled('total_adv_tax') ? (float) $request->total_adv_tax : round($sumAdvTax, 2);
+            $finalRegDisc = $request->filled('total_reg_discount') ? (float) $request->total_reg_discount : round($sumRegDisc, 2);
+            $finalSpDisc = $request->filled('total_sp_discount') ? (float) $request->total_sp_discount : round($sumSpDisc, 2);
+            $extraDiscount = (float) ($request->extra_discount ?? 0);
+
+            $totalTax = $finalSalesTax + $finalFurtherTax + $finalAdvTax;
             if (!empty($request->total_net) && (float)$request->total_net > 0) {
-                $netAmount = (float)$request->total_net;
+                $netAmount = round((float)$request->total_net, 2);
             } else {
-                $netAmount = ($subtotal - $totalItemDiscount - (float)($request->extra_discount ?? 0)) + $totalTax;
+                $netAmount = round(max(0, ($subtotal - $totalItemDiscount - $extraDiscount) + $totalTax), 2);
             }
 
             // Handle Refund Payment (Payment Voucher)
@@ -547,17 +624,17 @@ class SaleReturnController extends Controller
 
             // Update Return Totals
             $return->update([
-                'bill_amount' => $subtotal,
-                'item_discount' => $totalItemDiscount,
-                'total_reg_discount' => (float)($request->total_reg_discount ?? 0),
-                'total_sp_discount' => (float)($request->total_sp_discount ?? 0),
-                'total_sales_tax' => (float)($request->total_sales_tax ?? 0),
-                'total_further_tax' => (float)($request->total_further_tax ?? 0),
-                'total_adv_tax' => (float)($request->total_adv_tax ?? 0),
-                'extra_discount' => (float)($request->extra_discount ?? 0),
+                'bill_amount' => round($subtotal, 2),
+                'item_discount' => round($totalItemDiscount, 2),
+                'total_reg_discount' => $finalRegDisc,
+                'total_sp_discount' => $finalSpDisc,
+                'total_sales_tax' => $finalSalesTax,
+                'total_further_tax' => $finalFurtherTax,
+                'total_adv_tax' => $finalAdvTax,
+                'extra_discount' => $extraDiscount,
                 'net_amount' => $netAmount,
                 'paid' => $totalPaid,
-                'balance' => $netAmount - $totalPaid,
+                'balance' => round($netAmount - $totalPaid, 2),
             ]);
 
             // Update Sale Status (only if it is a full return against original sale)

@@ -188,6 +188,13 @@
         @csrf
         <input type="hidden" name="sale_id" value="{{ $sale->id }}">
         <input type="hidden" name="customer_id" value="{{ $sale->customer_id }}">
+        <input type="hidden" name="total_reg_discount" id="inputTotalRegDiscount" value="0">
+        <input type="hidden" name="total_sp_discount" id="inputTotalSpDiscount" value="0">
+        <input type="hidden" name="total_sales_tax" id="inputTotalSalesTax" value="0">
+        <input type="hidden" name="total_further_tax" id="inputTotalFurtherTax" value="0">
+        <input type="hidden" name="total_adv_tax" id="inputTotalAdvTax" value="0">
+        <input type="hidden" name="extra_discount" id="inputExtraDiscount" value="0">
+        <input type="hidden" name="total_net" id="inputTotalNet" value="0">
 
         <!-- Top Context Panels: Customer, Original Sale, Return Settings -->
         <div class="row g-3 mb-3">
@@ -350,6 +357,16 @@
                                 data-size-mode="{{ $item->size_mode }}"
                                 data-trade-rate="{{ $item->trade_rate }}"
                                 data-piece-rate="{{ $item->piece_rate }}"
+                                data-sold-pieces="{{ $item->sold_total_pieces }}"
+                                data-orig-gross="{{ $item->orig_gross }}"
+                                data-orig-reg-disc="{{ $item->orig_reg_disc }}"
+                                data-orig-sp-disc="{{ $item->orig_sp_disc }}"
+                                data-orig-trade-act="{{ $item->orig_trade_activity }}"
+                                data-orig-sales-tax="{{ $item->orig_sales_tax }}"
+                                data-orig-mrp-tax="{{ $item->orig_mrp_tax }}"
+                                data-orig-further-tax="{{ $item->orig_further_tax }}"
+                                data-orig-adv-tax="{{ $item->orig_adv_tax }}"
+                                data-orig-net="{{ $item->orig_net }}"
                                 data-disc-pct="{{ $item->total_disc_pct }}"
                                 data-gst-rate="{{ $item->gst_rate }}"
                                 data-is-3rd="{{ $item->is_3rd ? 1 : 0 }}"
@@ -361,8 +378,20 @@
                                 <input type="hidden" name="product_id[]" value="{{ $item->product_id }}">
                                 <input type="hidden" name="color[]" value="{{ $item->color ?? '' }}">
                                 <input type="hidden" name="qty[]" class="input-total-return-pieces" value="0">
-                                <input type="hidden" name="price[]" class="input-row-price" value="{{ $item->trade_rate }}">
+                                <input type="hidden" name="price[]" class="input-row-price" value="{{ $item->piece_rate }}">
+                                <input type="hidden" name="trade_price[]" class="input-row-trade-price" value="{{ $item->trade_rate }}">
+                                <input type="hidden" name="retail_price[]" value="{{ $item->mrp_rate }}">
+                                <input type="hidden" name="reg_disc_percent[]" value="{{ $item->reg_disc_pct_eff }}">
+                                <input type="hidden" name="sp_disc_percent[]" value="{{ $item->sp_disc_pct_eff }}">
+                                <input type="hidden" name="reg_disc_amt[]" class="input-row-reg-disc" value="0">
+                                <input type="hidden" name="sp_disc_amt[]" class="input-row-sp-disc" value="0">
                                 <input type="hidden" name="item_disc[]" class="input-row-disc" value="0">
+                                <input type="hidden" name="sales_tax_percent[]" value="{{ $item->gst_rate }}">
+                                <input type="hidden" name="sales_tax_amount[]" class="input-row-sales-tax" value="0">
+                                <input type="hidden" name="further_tax_percent[]" value="{{ $item->further_tax_pct_eff }}">
+                                <input type="hidden" name="further_tax_amount[]" class="input-row-further-tax" value="0">
+                                <input type="hidden" name="mrp_amount[]" class="input-row-mrp-tax" value="0">
+                                <input type="hidden" name="adv_tax_amount[]" class="input-row-adv-tax" value="0">
                                 <input type="hidden" name="tax_amount[]" class="input-row-tax" value="0">
                                 <input type="hidden" name="line_gross[]" class="input-row-gross" value="0">
                                 <input type="hidden" name="line_total[]" class="input-row-net" value="0">
@@ -392,9 +421,15 @@
                                 </td>
 
                                 <!-- Trade Price -->
-                                <td class="text-end font-monospace fw-bold text-dark">
-                                    {{ number_format($item->trade_rate, 2) }}
-                                    <div class="text-muted small" style="font-size: 10px;">/ ctn</div>
+                                <td class="text-right font-monospace fw-bold text-dark">
+                                    {{ number_format($item->ppb > 1 ? $item->trade_rate : $item->piece_rate, 2) }}
+                                    <div class="text-muted small" style="font-size: 10px;">
+                                        @if($item->ppb > 1)
+                                            / ctn ({{ number_format($item->piece_rate, 2) }}/pc)
+                                        @else
+                                            / pc
+                                        @endif
+                                    </div>
                                 </td>
 
                                 <!-- Sold CTNs -->
@@ -448,11 +483,11 @@
                                                name="return_loose[]" 
                                                class="form-control ret-input input-return-loose" 
                                                min="0" 
-                                               max="{{ $item->ppb > 1 ? ($item->ppb - 1) : $item->max_returnable_pieces }}" 
+                                               max="{{ $item->max_returnable_pieces }}" 
                                                step="1" 
                                                placeholder="0" 
                                                value="0"
-                                               title="Max Loose Returnable: {{ $item->ppb > 1 ? ($item->ppb - 1) : $item->max_returnable_pieces }}">
+                                               title="Max Loose Returnable: {{ $item->max_returnable_pieces }}">
                                     @else
                                         <span class="text-muted">—</span>
                                     @endif
@@ -475,7 +510,7 @@
                                 </td>
 
                                 <!-- Return Gross -->
-                                <td class="text-end font-monospace text-muted display-ret-gross">
+                                <td class="text-right font-monospace text-muted display-ret-gross">
                                     0.00
                                 </td>
 
@@ -485,12 +520,12 @@
                                 </td>
 
                                 <!-- Tax Refund -->
-                                <td class="text-end font-monospace text-success small display-ret-tax">
+                                <td class="text-right font-monospace text-success small display-ret-tax">
                                     +0.00
                                 </td>
 
                                 <!-- Net Refund Amount -->
-                                <td class="text-end font-monospace fw-bold text-danger fs-6 display-ret-net">
+                                <td class="text-right font-monospace fw-bold text-danger fs-6 display-ret-net">
                                     Rs 0.00
                                 </td>
                             </tr>
@@ -590,18 +625,30 @@
                 </div>
 
                 <!-- Right: Financial Refund Calculations & Submit -->
-                <div class="col-lg-6 ps-lg-4">
+                <div class="col-lg-6 pl-lg-4">
                     <div class="d-flex justify-content-between align-items-center mb-1 small">
-                        <span class="text-white-50">Return Gross TP:</span>
+                        <span class="text-white-50">Return Gross:</span>
                         <span class="font-monospace text-white" id="summaryReturnGross">Rs 0.00</span>
                     </div>
                     <div class="d-flex justify-content-between align-items-center mb-1 small">
-                        <span class="text-white-50">Discount Reversal:</span>
+                        <span class="text-white-50">Item Discount Reversal (Reg / Spl):</span>
                         <span class="font-monospace text-danger" id="summaryReturnDisc">-Rs 0.00</span>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center mb-2 small">
-                        <span class="text-white-50">Sales Tax Refund:</span>
+                    <div class="d-flex justify-content-between align-items-center mb-1 small" id="summaryExtraDiscRow" style="{{ ($sale->total_extradiscount ?? 0) > 0 ? '' : 'display:none !important;' }}">
+                        <span class="text-white-50">Order Extra Discount Share:</span>
+                        <span class="font-monospace text-danger" id="summaryExtraDisc">-Rs 0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1 small">
+                        <span class="text-white-50">Sales Tax / MRP Tax Refund:</span>
                         <span class="font-monospace text-success" id="summaryReturnTax">+Rs 0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1 small" id="summaryFurtherTaxRow" style="display:none !important;">
+                        <span class="text-white-50">Further Tax (URC) Refund:</span>
+                        <span class="font-monospace text-success" id="summaryFurtherTax">+Rs 0.00</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2 small" id="summaryAdvTaxRow" style="display:none !important;">
+                        <span class="text-white-50">Advance Tax Refund:</span>
+                        <span class="font-monospace text-success" id="summaryAdvTax">+Rs 0.00</span>
                     </div>
 
                     <div class="border-top border-secondary pt-2 mb-3 d-flex justify-content-between align-items-center">
@@ -609,7 +656,7 @@
                             <span class="text-white-50 small text-uppercase fw-bold d-block">Total Refund / Credit Note</span>
                             <small class="text-muted" style="font-size: 10px;">Amount credited to customer's account</small>
                         </div>
-                        <div class="text-end">
+                        <div class="text-right">
                             <span class="fw-bold font-monospace fs-4 text-warning" id="summaryTotalRefund">Rs 0.00</span>
                         </div>
                     </div>
@@ -635,31 +682,37 @@
 @section('js')
 <script>
 $(document).ready(function() {
+    const origTotalBill = {{ (float) ($sale->total_bill_amount > 0 ? $sale->total_bill_amount : ($sale->total_net + $sale->total_extradiscount)) }};
+    const origExtraDisc = {{ (float) ($sale->total_extradiscount ?? 0) }};
 
-    // Helper: calculate a single row
+    function r2(n) {
+        return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+    }
+
+    // Helper: calculate a single row proportionally from exact invoiced snapshot
     function calculateRow($row) {
         let ppb = parseInt($row.data('ppb')) || 1;
-        let sizeMode = $row.data('size-mode') || 'by_pieces';
-        let tradeRate = parseFloat($row.data('trade-rate')) || 0;
+        let soldPieces = parseFloat($row.data('sold-pieces')) || 0;
+        let origGross = parseFloat($row.data('orig-gross')) || 0;
+        let origRegDisc = parseFloat($row.data('orig-reg-disc')) || 0;
+        let origSpDisc = parseFloat($row.data('orig-sp-disc')) || 0;
+        let origTradeAct = parseFloat($row.data('orig-trade-act')) || 0;
+        let origSalesTax = parseFloat($row.data('orig-sales-tax')) || 0;
+        let origMrpTax = parseFloat($row.data('orig-mrp-tax')) || 0;
+        let origFurtherTax = parseFloat($row.data('orig-further-tax')) || 0;
+        let origAdvTax = parseFloat($row.data('orig-adv-tax')) || 0;
+        let origNet = parseFloat($row.data('orig-net')) || 0;
         let pieceRate = parseFloat($row.data('piece-rate')) || 0;
-        let discPct = parseFloat($row.data('disc-pct')) || 0;
-        let gstRate = parseFloat($row.data('gst-rate')) || 0;
-        let is3rd = parseInt($row.data('is-3rd')) || 0;
-        let mrp = parseFloat($row.data('mrp')) || 0;
 
         let maxPieces = parseFloat($row.data('max-pieces')) || 0;
-        let maxCartons = parseFloat($row.data('max-cartons')) || 0;
-
         let retCtn = parseInt($row.find('.input-return-carton').val()) || 0;
         let retLoose = parseInt($row.find('.input-return-loose').val()) || 0;
 
         if (retCtn < 0) retCtn = 0;
         if (retLoose < 0) retLoose = 0;
 
-        // Total return pieces
         let totPieces = (retCtn * ppb) + retLoose;
 
-        // Validation against remaining max pieces
         if (totPieces > maxPieces) {
             Swal.fire({
                 toast: true,
@@ -670,7 +723,6 @@ $(document).ready(function() {
                 timer: 2500
             });
 
-            // Auto-cap to max pieces
             totPieces = maxPieces;
             retCtn = ppb > 1 ? Math.floor(totPieces / ppb) : 0;
             retLoose = ppb > 1 ? (totPieces % ppb) : totPieces;
@@ -679,30 +731,39 @@ $(document).ready(function() {
             $row.find('.input-return-loose').val(retLoose);
         }
 
-        // Calculate Gross
-        let lineGross = 0;
-        if (sizeMode === 'by_cartons' || sizeMode === 'by_bandal') {
-            lineGross = (retCtn * tradeRate) + (retLoose * pieceRate);
-        } else {
-            lineGross = totPieces * (ppb > 1 ? pieceRate : tradeRate);
-        }
+        let lineGross = 0, lineRegDisc = 0, lineSpDisc = 0, lineTradeAct = 0, lineDisc = 0;
+        let lineSalesTax = 0, lineMrpTax = 0, lineFurtherTax = 0, lineAdvTax = 0, lineTax = 0, lineNet = 0;
 
-        // Calculate Discount
-        let lineDisc = (lineGross * discPct) / 100;
-        let exclGst = Math.max(0, lineGross - lineDisc);
-
-        // Calculate Tax Refund
-        let lineTax = 0;
-        if (gstRate > 0) {
-            if (is3rd && mrp > 0) {
-                lineTax = (mrp * totPieces) * (gstRate / 100);
+        if (totPieces > 0) {
+            if (soldPieces > 0 && Math.abs(totPieces - soldPieces) < 0.0001) {
+                // Exact 100% return of invoiced item row: preserve exact invoice amounts (no rounding drift)
+                lineGross = origGross;
+                lineRegDisc = origRegDisc;
+                lineSpDisc = origSpDisc;
+                lineTradeAct = origTradeAct;
+                lineDisc = r2(lineRegDisc + lineSpDisc + lineTradeAct);
+                lineSalesTax = origSalesTax;
+                lineMrpTax = origMrpTax;
+                lineFurtherTax = origFurtherTax;
+                lineAdvTax = origAdvTax;
+                lineTax = r2(lineSalesTax + lineMrpTax + lineFurtherTax + lineAdvTax);
+                lineNet = origNet > 0 ? origNet : r2(Math.max(0, lineGross - lineDisc) + lineTax);
             } else {
-                lineTax = exclGst * (gstRate / 100);
+                let ratio = soldPieces > 0 ? (totPieces / soldPieces) : 0;
+                lineGross = origGross > 0 ? r2(origGross * ratio) : r2(totPieces * pieceRate);
+                lineRegDisc = r2(origRegDisc * ratio);
+                lineSpDisc = r2(origSpDisc * ratio);
+                lineTradeAct = r2(origTradeAct * ratio);
+                lineDisc = r2(lineRegDisc + lineSpDisc + lineTradeAct);
+                let exclGst = Math.max(0, r2(lineGross - lineDisc));
+                lineSalesTax = r2(origSalesTax * ratio);
+                lineMrpTax = r2(origMrpTax * ratio);
+                lineFurtherTax = r2(origFurtherTax * ratio);
+                lineAdvTax = r2(origAdvTax * ratio);
+                lineTax = r2(lineSalesTax + lineMrpTax + lineFurtherTax + lineAdvTax);
+                lineNet = r2(exclGst + lineTax);
             }
         }
-
-        // Net Refund Total
-        let lineNet = exclGst + lineTax;
 
         // Update Row Displays & Hidden Form Inputs
         $row.find('.display-ret-pieces').text(totPieces);
@@ -712,7 +773,13 @@ $(document).ready(function() {
         $row.find('.display-ret-net').text('Rs ' + lineNet.toFixed(2));
 
         $row.find('.input-total-return-pieces').val(totPieces);
+        $row.find('.input-row-reg-disc').val(lineRegDisc.toFixed(2));
+        $row.find('.input-row-sp-disc').val(lineSpDisc.toFixed(2));
         $row.find('.input-row-disc').val(lineDisc.toFixed(2));
+        $row.find('.input-row-sales-tax').val(lineSalesTax.toFixed(2));
+        $row.find('.input-row-mrp-tax').val(lineMrpTax.toFixed(2));
+        $row.find('.input-row-further-tax').val(lineFurtherTax.toFixed(2));
+        $row.find('.input-row-adv-tax').val(lineAdvTax.toFixed(2));
         $row.find('.input-row-tax').val(lineTax.toFixed(2));
         $row.find('.input-row-gross').val(lineGross.toFixed(2));
         $row.find('.input-row-net').val(lineNet.toFixed(2));
@@ -721,7 +788,12 @@ $(document).ready(function() {
         $row.data('calc-cartons', retCtn);
         $row.data('calc-loose', retLoose);
         $row.data('calc-gross', lineGross);
+        $row.data('calc-reg-disc', lineRegDisc);
+        $row.data('calc-sp-disc', lineSpDisc);
         $row.data('calc-disc', lineDisc);
+        $row.data('calc-sales-mrp-tax', r2(lineSalesTax + lineMrpTax));
+        $row.data('calc-further-tax', lineFurtherTax);
+        $row.data('calc-adv-tax', lineAdvTax);
         $row.data('calc-tax', lineTax);
         $row.data('calc-net', lineNet);
 
@@ -730,14 +802,9 @@ $(document).ready(function() {
 
     // Overall Summary Calculation
     function calculateOverallSummary() {
-        let totalItems = 0;
-        let totalCartons = 0;
-        let totalLoose = 0;
-        let totalPieces = 0;
-        let totalGross = 0;
-        let totalDisc = 0;
-        let totalTax = 0;
-        let totalNet = 0;
+        let totalItems = 0, totalCartons = 0, totalLoose = 0, totalPieces = 0;
+        let totalGross = 0, totalRegDisc = 0, totalSpDisc = 0, totalDisc = 0;
+        let totalSalesMrpTax = 0, totalFurtherTax = 0, totalAdvTax = 0, totalTax = 0, totalItemsNet = 0;
 
         $('.return-row').each(function() {
             let pcs = $(this).data('calc-pieces') || 0;
@@ -747,11 +814,31 @@ $(document).ready(function() {
                 totalLoose += ($(this).data('calc-loose') || 0);
                 totalPieces += pcs;
                 totalGross += ($(this).data('calc-gross') || 0);
+                totalRegDisc += ($(this).data('calc-reg-disc') || 0);
+                totalSpDisc += ($(this).data('calc-sp-disc') || 0);
                 totalDisc += ($(this).data('calc-disc') || 0);
+                totalSalesMrpTax += ($(this).data('calc-sales-mrp-tax') || 0);
+                totalFurtherTax += ($(this).data('calc-further-tax') || 0);
+                totalAdvTax += ($(this).data('calc-adv-tax') || 0);
                 totalTax += ($(this).data('calc-tax') || 0);
-                totalNet += ($(this).data('calc-net') || 0);
+                totalItemsNet += ($(this).data('calc-net') || 0);
             }
         });
+
+        totalGross = r2(totalGross);
+        totalRegDisc = r2(totalRegDisc);
+        totalSpDisc = r2(totalSpDisc);
+        totalDisc = r2(totalDisc);
+        totalSalesMrpTax = r2(totalSalesMrpTax);
+        totalFurtherTax = r2(totalFurtherTax);
+        totalAdvTax = r2(totalAdvTax);
+        totalItemsNet = r2(totalItemsNet);
+
+        let extraDisc = 0;
+        if (origExtraDisc > 0 && origTotalBill > 0 && totalItemsNet > 0) {
+            extraDisc = r2(Math.min(origExtraDisc, totalItemsNet * (origExtraDisc / origTotalBill)));
+        }
+        let grandTotalRefund = Math.max(0, r2(totalItemsNet - extraDisc));
 
         $('#statReturnItems').text(totalItems);
         $('#statReturnCartons').text(totalCartons);
@@ -760,12 +847,26 @@ $(document).ready(function() {
 
         $('#summaryReturnGross').text('Rs ' + totalGross.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         $('#summaryReturnDisc').text('-Rs ' + totalDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-        $('#summaryReturnTax').text('+Rs ' + totalTax.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-        $('#summaryTotalRefund').text('Rs ' + totalNet.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        $('#summaryExtraDisc').text('-Rs ' + extraDisc.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        $('#summaryReturnTax').text('+Rs ' + totalSalesMrpTax.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        $('#summaryFurtherTax').text('+Rs ' + totalFurtherTax.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        $('#summaryAdvTax').text('+Rs ' + totalAdvTax.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        $('#summaryTotalRefund').text('Rs ' + grandTotalRefund.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-        // If Cash refund is selected, prefill refund amount
+        if (totalFurtherTax > 0) $('#summaryFurtherTaxRow').attr('style', ''); else $('#summaryFurtherTaxRow').attr('style', 'display:none !important;');
+        if (totalAdvTax > 0) $('#summaryAdvTaxRow').attr('style', ''); else $('#summaryAdvTaxRow').attr('style', 'display:none !important;');
+
+        // Populate hidden summary inputs for exact backend persistence
+        $('#inputTotalRegDiscount').val(totalRegDisc.toFixed(2));
+        $('#inputTotalSpDiscount').val(totalSpDisc.toFixed(2));
+        $('#inputTotalSalesTax').val(totalSalesMrpTax.toFixed(2));
+        $('#inputTotalFurtherTax').val(totalFurtherTax.toFixed(2));
+        $('#inputTotalAdvTax').val(totalAdvTax.toFixed(2));
+        $('#inputExtraDiscount').val(extraDisc.toFixed(2));
+        $('#inputTotalNet').val(grandTotalRefund.toFixed(2));
+
         if ($('#mode_cash').is(':checked')) {
-            $('#inputCashRefundAmount').val(totalNet.toFixed(2));
+            $('#inputCashRefundAmount').val(grandTotalRefund.toFixed(2));
         }
     }
 
