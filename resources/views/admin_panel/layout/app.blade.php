@@ -412,11 +412,16 @@
             content: none !important;
         }
         .rt_nav_header.horizontal-layout .top_nav {
+            position: relative !important;
+            z-index: 1050 !important;
             background: #090e1a !important;
             border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
             box-shadow: 0 4px 25px rgba(0, 0, 0, 0.4) !important;
             height: 66px;
             padding: 0 12px;
+        }
+        .rt_nav_header.horizontal-layout .top_nav .dropdown-menu {
+            z-index: 1060 !important;
         }
         .header-pw-badge {
             width: 38px;

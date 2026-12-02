@@ -656,7 +656,7 @@ $(document).ready(function() {
             $('#modalDynamicSections').empty();
 
             // Set edit route dynamically
-            const editUrl = "{{ url('customers') }}/" + customerId + "/edit";
+            const editUrl = "{{ route('customers.edit', '__ID__') }}".replace('__ID__', customerId);
             $('#modalEditLink').attr('href', editUrl);
 
             $('#customerDetailsModal').modal('show');
