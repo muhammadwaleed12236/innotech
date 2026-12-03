@@ -520,10 +520,23 @@
             if (in_array($u, ['mg', 'milligram', 'milligrams'], true)) return $num / 1000.0;
             return $num;
         }
+        if (preg_match('/^(\d+(?:\.\d+)?)$/', $raw, $m)) {
+            $num = (float) $m[1];
+            return $num > 0 ? $num : 0.0;
+        }
         return 0.0;
     };
 
-    $resolveItemNetWeightKg = function ($it, float $tPieces) use ($parseWeightGrams): float {
+    $extractNameWeightGrams = function (?string $nameStr) use ($parseWeightGrams): float {
+        $str = trim((string) $nameStr);
+        if ($str === '') return 0.0;
+        if (preg_match('/(\d+(?:\.\d+)?)\s*(kilograms|kilogram|kgs|kg|grams|gram|grms|grm|gms|gm|milligrams|milligram|mg)(?=x\d|[^a-z]|$)/i', $str, $m)) {
+            return $parseWeightGrams($m[1] . $m[2]);
+        }
+        return 0.0;
+    };
+
+    $resolveItemNetWeightKg = function ($it, float $tPieces) use ($parseWeightGrams, $extractNameWeightGrams): float {
         $rawU = strtolower(trim($it->unit ?? ''));
         if (in_array($rawU, ['kg', 'kgs', 'kilogram', 'kilograms'], true)) {
             return max(0.0, (float) $it->qty);
@@ -532,8 +545,8 @@
             return max(0.0, ((float) $it->qty) / 1000.0);
         }
 
-        $vSize = '';
-        $vWpp = 0.0;
+        $snapSize = '';
+        $snapWpp = 0.0;
         $vName = '';
         $rawColor = $it->color ?? null;
         if (!empty($rawColor)) {
@@ -550,13 +563,15 @@
                 $decoded = $rawColor;
             }
             if (is_array($decoded)) {
-                $vSize = trim((string)($decoded['size'] ?? ''));
-                $vWpp = (float)($decoded['weight_per_piece'] ?? 0);
+                $snapSize = trim((string)($decoded['size'] ?? ''));
+                $snapWpp = (float)($decoded['weight_per_piece'] ?? 0);
                 $vName = trim((string)($decoded['name'] ?? ($decoded['variant_name'] ?? '')));
             }
         }
 
-        if (($vSize === '' || $vSize === '-' || $vWpp <= 0) && !empty($it->product->color)) {
+        $liveSize = '';
+        $liveVarWpp = 0.0;
+        if (!empty($it->product->color)) {
             $prodVars = json_decode($it->product->color, true);
             if (is_array($prodVars)) {
                 $matchedVar = null;
@@ -572,23 +587,34 @@
                     $matchedVar = collect($prodVars)->firstWhere('is_base_variant', 1) ?? ($prodVars[0] ?? null);
                 }
                 if (is_array($matchedVar)) {
-                    if ($vSize === '' || $vSize === '-') {
-                        $vSize = trim((string)($matchedVar['size'] ?? ''));
-                    }
-                    if ($vWpp <= 0 && !empty($matchedVar['weight_per_piece'])) {
-                        $vWpp = (float)$matchedVar['weight_per_piece'];
+                    $liveSize = trim((string)($matchedVar['size'] ?? ''));
+                    if (!empty($matchedVar['weight_per_piece'])) {
+                        $liveVarWpp = (float)$matchedVar['weight_per_piece'];
                     }
                 }
             }
         }
 
-        $sizeGrams = !in_array($it->size_mode ?? ($it->product->size_mode ?? ''), ['by_kg', 'by_gm', 'by_ton'], true)
-            ? $parseWeightGrams($vSize)
-            : 0.0;
+        $isWeightMode = in_array($it->size_mode ?? ($it->product->size_mode ?? ''), ['by_kg', 'by_gm', 'by_ton'], true);
+        $liveSizeGrams = !$isWeightMode ? $parseWeightGrams($liveSize) : 0.0;
+        $snapSizeGrams = !$isWeightMode ? $parseWeightGrams($snapSize) : 0.0;
+        $nameGrams = !$isWeightMode ? $extractNameWeightGrams($vName . ' ' . ($it->product->item_name ?? '')) : 0.0;
+        $prodWpp = (float)($it->product->weight_per_piece ?? 0);
 
-        $wPerPiece = $sizeGrams > 0
-            ? $sizeGrams
-            : ($vWpp > 0 ? $vWpp : (float)($it->product->weight_per_piece ?? 0));
+        $wPerPiece = 0.0;
+        if ($liveSizeGrams > 0) {
+            $wPerPiece = $liveSizeGrams;
+        } elseif ($snapSizeGrams > 0) {
+            $wPerPiece = $snapSizeGrams;
+        } elseif ($liveVarWpp > 0 && !(abs($liveVarWpp - 1000.0) < 0.0001 && $nameGrams > 0)) {
+            $wPerPiece = $liveVarWpp;
+        } elseif ($prodWpp > 0 && !(abs($prodWpp - 1000.0) < 0.0001 && $nameGrams > 0)) {
+            $wPerPiece = $prodWpp;
+        } elseif ($nameGrams > 0) {
+            $wPerPiece = $nameGrams;
+        } else {
+            $wPerPiece = $snapWpp;
+        }
 
         if ($wPerPiece <= 0 || $tPieces <= 0) {
             return 0.0;

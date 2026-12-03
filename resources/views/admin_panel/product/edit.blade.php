@@ -863,11 +863,19 @@
             function computeSizePreviewText(sizeStr, convFactor) {
                 const raw = String(sizeStr || '').trim().toLowerCase();
                 if (!raw || raw === '-') return '';
+                let num = 0;
+                let u = 'gm';
                 const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|grm|grms|g|gram|grams|mg|ml|milliliter|milliliters|l|ltr|ltrs|litre|liter|litres|liters)$/i);
-                if (!m) return '';
-                const num = parseFloat(m[1]);
+                if (m) {
+                    num = parseFloat(m[1]);
+                    u = m[2].toLowerCase();
+                } else if (/^\d+(?:\.\d+)?$/.test(raw)) {
+                    num = parseFloat(raw);
+                    u = 'gm';
+                } else {
+                    return '';
+                }
                 if (!num || num <= 0) return '';
-                const u = m[2].toLowerCase();
                 const ppb = parseFloat(convFactor) > 0 ? parseFloat(convFactor) : 1;
                 const total = num * ppb;
                 const fmt = (v) => parseFloat(v.toFixed(3)).toString();

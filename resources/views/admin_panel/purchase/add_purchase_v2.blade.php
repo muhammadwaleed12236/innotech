@@ -2441,10 +2441,14 @@
                             if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(u)) return { kind: 'weight', baseUnitVal: val * 1000, rawLabel: raw };
                             if (['ton', 'tons', 'tonne', 'tonnes', 't'].includes(u)) return { kind: 'weight', baseUnitVal: val * 1000000, rawLabel: raw };
                             if (['mg', 'milligram', 'milligrams'].includes(u)) return { kind: 'weight', baseUnitVal: val / 1000, rawLabel: raw };
-                            if (['gm', 'gms', 'g', 'gram', 'grams'].includes(u)) return { kind: 'weight', baseUnitVal: val, rawLabel: raw };
-                            if (['l', 'ltr', 'litre', 'liter', 'litres', 'liters'].includes(u)) return { kind: 'volume', baseUnitVal: val * 1000, rawLabel: raw };
+                            if (['gm', 'gms', 'grm', 'grms', 'g', 'gram', 'grams'].includes(u)) return { kind: 'weight', baseUnitVal: val, rawLabel: raw };
+                            if (['l', 'ltr', 'ltrs', 'litre', 'liter', 'litres', 'liters'].includes(u)) return { kind: 'volume', baseUnitVal: val * 1000, rawLabel: raw };
                             if (['ml', 'milliliter', 'milliliters'].includes(u)) return { kind: 'volume', baseUnitVal: val, rawLabel: raw };
                         }
+                    }
+                    if (/^\d+(?:\.\d+)?$/.test(raw)) {
+                        const val = parseFloat(raw) || 0;
+                        if (val > 0) return { kind: 'weight', baseUnitVal: val, rawLabel: `${raw}gm` };
                     }
                     return { kind: 'text', baseUnitVal: 0, rawLabel: raw };
                 }

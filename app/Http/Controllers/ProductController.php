@@ -108,7 +108,7 @@ class ProductController extends Controller
     }
 
     /**
-     * Parse a piece size string (e.g. "400gm", "1.5kg", "500mg") into grams.
+     * Parse a piece size string (e.g. "400gm", "1.5kg", "500mg", or bare numeric "400" as grams) into grams.
      */
     private function parseSizeWeightInGrams(?string $sizeStr): float
     {
@@ -134,6 +134,27 @@ class ProductController extends Controller
             return round($num, 4);
         }
 
+        // Bare number entered in Size (e.g. "400" -> 400gm)
+        if (preg_match('/^(\d+(?:\.\d+)?)$/', $raw, $m)) {
+            $num = (float) $m[1];
+            return $num > 0 ? round($num, 4) : 0.0;
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Extract an explicit unit weight (e.g. "400GM" inside "400GMX20 POUCH") from a product/variant name.
+     */
+    private function extractWeightFromNameGrams(?string $name): float
+    {
+        $str = trim((string) $name);
+        if ($str === '') {
+            return 0.0;
+        }
+        if (preg_match('/(\d+(?:\.\d+)?)\s*(kilograms|kilogram|kgs|kg|grams|gram|grms|grm|gms|gm|milligrams|milligram|mg)(?=x\d|[^a-z]|$)/i', $str, $m)) {
+            return $this->parseSizeWeightInGrams($m[1] . $m[2]);
+        }
         return 0.0;
     }
 
@@ -514,9 +535,17 @@ class ProductController extends Controller
                     $parsedVGrams = !in_array($p->size_mode, ['by_kg', 'by_gm', 'by_ton'])
                         ? $this->parseSizeWeightInGrams($vSizeClean)
                         : 0;
-                    $resolvedVWeight = $parsedVGrams > 0
-                        ? $parsedVGrams
-                        : (float)($v['weight_per_piece'] ?? $p->weight_per_piece ?? 0);
+                    $nameGrams = !in_array($p->size_mode, ['by_kg', 'by_gm', 'by_ton'])
+                        ? $this->extractWeightFromNameGrams($vName . ' ' . ($p->item_name ?? ''))
+                        : 0;
+                    $rawWpp = (float)($v['weight_per_piece'] ?? $p->weight_per_piece ?? 0);
+                    if ($parsedVGrams > 0) {
+                        $resolvedVWeight = $parsedVGrams;
+                    } elseif ($nameGrams > 0 && ($rawWpp <= 0 || abs($rawWpp - 1000.0) < 0.0001)) {
+                        $resolvedVWeight = $nameGrams;
+                    } else {
+                        $resolvedVWeight = $rawWpp;
+                    }
 
                     $expanded[] = [
                         'id' => $p->id . '|variant|' . base64_encode($variantJson),
@@ -671,8 +700,10 @@ class ProductController extends Controller
                 'has_further_tax' => $p->taxType ? ($p->taxType->unreg_st_active && in_array($p->taxType->unreg_st_applied_on, ['sales', 'both'])) : false,
                 'tax_applied_on' => $p->taxType->tax_applied_on ?? ($p->is_third_schedule ? 'retail_value' : 'trade_value'),
                 'wholesale_price' => $p->wholesale_price ?? 0,
-                'weight_per_piece' => $p->weight_per_piece ?? 0,
-                'piece_size' => (float)($p->weight_per_piece ?? 0) > 0 ? ((float)$p->weight_per_piece . 'gm') : '',
+                'weight_per_piece' => (($rawSimpleWpp = (float)($p->weight_per_piece ?? 0)) > 0 && !(abs($rawSimpleWpp - 1000.0) < 0.0001 && $this->extractWeightFromNameGrams($p->item_name) > 0))
+                    ? $rawSimpleWpp
+                    : $this->extractWeightFromNameGrams($p->item_name),
+                'piece_size' => (($resolvedSimpleWpp = (($rawSimpleWpp > 0 && !(abs($rawSimpleWpp - 1000.0) < 0.0001 && $this->extractWeightFromNameGrams($p->item_name) > 0)) ? $rawSimpleWpp : $this->extractWeightFromNameGrams($p->item_name))) > 0 ? ($resolvedSimpleWpp . 'gm') : ''),
                 'purchase_price_per_piece' => $p->purchase_price_per_piece ?? 0,
                 'purchase_price_per_box' => $p->purchase_price_per_box ?? (($p->purchase_price_per_piece ?? 0) * $ppb),
                 'purchase_price_per_m2' => $p->purchase_price_per_m2 ?? 0,

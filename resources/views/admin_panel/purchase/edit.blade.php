@@ -891,38 +891,63 @@
 
                                     $pieceSize = '';
                                     $weightPerPieceItem = (float)($item->product->weight_per_piece ?? 0);
+                                    $vNameTmp = '';
+                                    $snapSizeTmp = '';
+                                    $snapWppTmp = 0.0;
                                     if (!empty($item->color)) {
                                         $decodedColor = base64_decode($item->color, true);
                                         $vData = ($decodedColor !== false) ? json_decode($decodedColor, true) : null;
                                         if (!$vData) $vData = json_decode($item->color, true);
                                         if (is_array($vData)) {
-                                            $vName = trim($vData['name'] ?? ($vData['variant_name'] ?? ''));
-                                            if ($vName !== '') {
-                                                $variantNameDisplay = (stripos($vName, $baseProductName) !== false) ? $vName : ($baseProductName . ' — ' . $vName);
+                                            $vNameTmp = trim($vData['name'] ?? ($vData['variant_name'] ?? ''));
+                                            if ($vNameTmp !== '') {
+                                                $variantNameDisplay = (stripos($vNameTmp, $baseProductName) !== false) ? $vNameTmp : ($baseProductName . ' — ' . $vNameTmp);
                                             }
                                             $vSizeTmp = trim((string)($vData['size'] ?? ''));
                                             if ($vSizeTmp !== '' && $vSizeTmp !== '-') {
-                                                $pieceSize = $vSizeTmp;
+                                                $snapSizeTmp = $vSizeTmp;
                                             }
                                             if (!empty($vData['weight_per_piece']) && (float)$vData['weight_per_piece'] > 0) {
-                                                $weightPerPieceItem = (float)$vData['weight_per_piece'];
+                                                $snapWppTmp = (float)$vData['weight_per_piece'];
                                             }
                                         }
                                     }
-                                    if ($pieceSize === '' && !empty($item->product->color)) {
+                                    $liveSizeTmp = '';
+                                    $liveVarWppTmp = 0.0;
+                                    if (!empty($item->product->color)) {
                                         $prodVariants = json_decode($item->product->color, true);
                                         if (is_array($prodVariants)) {
-                                            $baseVar = collect($prodVariants)->firstWhere('is_base_variant', 1) ?? ($prodVariants[0] ?? null);
+                                            $baseVar = null;
+                                            if ($vNameTmp !== '') {
+                                                foreach ($prodVariants as $pv) {
+                                                    if (is_array($pv) && strcasecmp(trim((string)($pv['name'] ?? '')), $vNameTmp) === 0) {
+                                                        $baseVar = $pv;
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                            if (!$baseVar) {
+                                                $baseVar = collect($prodVariants)->firstWhere('is_base_variant', 1) ?? ($prodVariants[0] ?? null);
+                                            }
                                             if (is_array($baseVar)) {
                                                 $bvSize = trim((string)($baseVar['size'] ?? ''));
                                                 if ($bvSize !== '' && $bvSize !== '-') {
-                                                    $pieceSize = $bvSize;
+                                                    $liveSizeTmp = $bvSize;
                                                 }
-                                                if ($weightPerPieceItem <= 0 && !empty($baseVar['weight_per_piece'])) {
-                                                    $weightPerPieceItem = (float)$baseVar['weight_per_piece'];
+                                                if (!empty($baseVar['weight_per_piece']) && (float)$baseVar['weight_per_piece'] > 0) {
+                                                    $liveVarWppTmp = (float)$baseVar['weight_per_piece'];
                                                 }
                                             }
                                         }
+                                    }
+                                    $pieceSize = $liveSizeTmp !== '' ? $liveSizeTmp : $snapSizeTmp;
+                                    if ($liveVarWppTmp > 0) {
+                                        $weightPerPieceItem = $liveVarWppTmp;
+                                    } elseif ($weightPerPieceItem <= 0 && $snapWppTmp > 0) {
+                                        $weightPerPieceItem = $snapWppTmp;
+                                    }
+                                    if ($pieceSize === '' && preg_match('/(\d+(?:\.\d+)?)\s*(kilograms|kilogram|kgs|kg|grams|gram|grms|grm|gms|gm|milligrams|milligram|mg)(?=x\d|[^a-z]|$)/i', $variantNameDisplay . ' ' . $baseProductName, $mWt)) {
+                                        $pieceSize = $mWt[1] . strtolower($mWt[2]);
                                     }
                                     if ($pieceSize === '' && $weightPerPieceItem > 0) {
                                         $pieceSize = rtrim(rtrim(number_format($weightPerPieceItem, 3, '.', ''), '0'), '.') . 'gm';
@@ -2414,10 +2439,14 @@
                             if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(u)) return { kind: 'weight', baseUnitVal: val * 1000, rawLabel: raw };
                             if (['ton', 'tons', 'tonne', 'tonnes', 't'].includes(u)) return { kind: 'weight', baseUnitVal: val * 1000000, rawLabel: raw };
                             if (['mg', 'milligram', 'milligrams'].includes(u)) return { kind: 'weight', baseUnitVal: val / 1000, rawLabel: raw };
-                            if (['gm', 'gms', 'g', 'gram', 'grams'].includes(u)) return { kind: 'weight', baseUnitVal: val, rawLabel: raw };
-                            if (['l', 'ltr', 'litre', 'liter', 'litres', 'liters'].includes(u)) return { kind: 'volume', baseUnitVal: val * 1000, rawLabel: raw };
+                            if (['gm', 'gms', 'grm', 'grms', 'g', 'gram', 'grams'].includes(u)) return { kind: 'weight', baseUnitVal: val, rawLabel: raw };
+                            if (['l', 'ltr', 'ltrs', 'litre', 'liter', 'litres', 'liters'].includes(u)) return { kind: 'volume', baseUnitVal: val * 1000, rawLabel: raw };
                             if (['ml', 'milliliter', 'milliliters'].includes(u)) return { kind: 'volume', baseUnitVal: val, rawLabel: raw };
                         }
+                    }
+                    if (/^\d+(?:\.\d+)?$/.test(raw)) {
+                        const val = parseFloat(raw) || 0;
+                        if (val > 0) return { kind: 'weight', baseUnitVal: val, rawLabel: `${raw}gm` };
                     }
                     return { kind: 'text', baseUnitVal: 0, rawLabel: raw };
                 }
