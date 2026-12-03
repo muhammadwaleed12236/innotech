@@ -1246,7 +1246,7 @@
             function computeSizePreviewText(sizeStr, convFactor) {
                 const raw = String(sizeStr || '').trim().toLowerCase();
                 if (!raw || raw === '-') return '';
-                const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|g|gram|grams|mg|ml|milliliter|milliliters|l|ltr|litre|liter|litres|liters)$/i);
+                const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|grm|grms|g|gram|grams|mg|ml|milliliter|milliliters|l|ltr|ltrs|litre|liter|litres|liters)$/i);
                 if (!m) return '';
                 const num = parseFloat(m[1]);
                 if (!num || num <= 0) return '';

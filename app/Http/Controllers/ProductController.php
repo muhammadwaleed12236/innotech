@@ -116,7 +116,7 @@ class ProductController extends Controller
         if ($raw === '' || $raw === '-') {
             return 0.0;
         }
-        if (preg_match('/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t)$/i', $raw, $m)) {
+        if (preg_match('/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|grm|grms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t)$/i', $raw, $m)) {
             $num = (float) $m[1];
             $unit = strtolower($m[2]);
             if ($num <= 0) {
@@ -373,7 +373,9 @@ class ProductController extends Controller
                     $vPpb = (float) ($p->pieces_per_box ?? 1);
                     if ($isCartonMode) {
                         $vConv = (float) ($v['conv_factor'] ?? 0);
-                        if ($vConv > 0) $vPpb = $vConv;
+                        if ($vConv > 1 || ($vConv > 0 && $vPpb <= 1)) {
+                            $vPpb = $vConv;
+                        }
                     }
                     if ($vPpb <= 0) $vPpb = 1;
 
@@ -506,6 +508,16 @@ class ProductController extends Controller
                         continue;
                     }
 
+                    $vSizeClean = (isset($v['size']) && trim((string)$v['size']) !== '' && trim((string)$v['size']) !== '-')
+                        ? trim((string)$v['size'])
+                        : '';
+                    $parsedVGrams = !in_array($p->size_mode, ['by_kg', 'by_gm', 'by_ton'])
+                        ? $this->parseSizeWeightInGrams($vSizeClean)
+                        : 0;
+                    $resolvedVWeight = $parsedVGrams > 0
+                        ? $parsedVGrams
+                        : (float)($v['weight_per_piece'] ?? $p->weight_per_piece ?? 0);
+
                     $expanded[] = [
                         'id' => $p->id . '|variant|' . base64_encode($variantJson),
                         'text' => $vName." (SKU: {$p->item_code})",
@@ -539,10 +551,10 @@ class ProductController extends Controller
                         'has_further_tax' => $p->taxType ? ($p->taxType->unreg_st_active && in_array($p->taxType->unreg_st_applied_on, ['sales', 'both'])) : false,
                         'tax_applied_on' => $p->taxType->tax_applied_on ?? ($p->is_third_schedule ? 'retail_value' : 'trade_value'),
                         'wholesale_price' => $v['wholesale_price'] ?? $p->wholesale_price ?? 0,
-                        'weight_per_piece' => $v['weight_per_piece'] ?? $p->weight_per_piece ?? 0,
-                        'piece_size' => (isset($v['size']) && trim((string)$v['size']) !== '' && trim((string)$v['size']) !== '-')
-                            ? trim((string)$v['size'])
-                            : ((float)($v['weight_per_piece'] ?? $p->weight_per_piece ?? 0) > 0 ? ((float)($v['weight_per_piece'] ?? $p->weight_per_piece) . 'gm') : ''),
+                        'weight_per_piece' => $resolvedVWeight,
+                        'piece_size' => $vSizeClean !== ''
+                            ? $vSizeClean
+                            : ($resolvedVWeight > 0 ? ($resolvedVWeight . 'gm') : ''),
                         'purchase_price_per_piece' => $v['purch_price'] ?? $p->purchase_price_per_piece ?? 0,
                         'purchase_price_per_box' => ($v['purch_price'] ?? $p->purchase_price_per_piece ?? 0) * $vPpb,
                         'purchase_price_per_m2' => $p->purchase_price_per_m2 ?? 0,
@@ -1096,9 +1108,10 @@ class ProductController extends Controller
 
                         // Price entered by user on product page is per 1 PCS. Carton price is multiplied by conversion factor.
                         $vSizeStr = trim((string)($sizes[$i] ?? '-'));
-                        $vWeightPerPiece = (float)($weight_factors[$i] ?? 0);
-                        if ($vWeightPerPiece <= 0 && !in_array($mode, ['by_kg', 'by_gm', 'by_ton'])) {
+                        if (!in_array($mode, ['by_kg', 'by_gm', 'by_ton'])) {
                             $vWeightPerPiece = $this->parseSizeWeightInGrams($vSizeStr);
+                        } else {
+                            $vWeightPerPiece = (float)($weight_factors[$i] ?? 0);
                         }
 
                         $variants[] = [
@@ -1152,7 +1165,10 @@ class ProductController extends Controller
 
             // Create product
             $resolvedWeightPerPiece = (float)($request->weight_per_piece ?? 0);
-            if ($resolvedWeightPerPiece <= 0 && count($variants) > 0) {
+            if (!in_array($mode, ['by_kg', 'by_gm', 'by_ton']) && count($variants) > 0) {
+                $baseVarWeight = collect($variants)->firstWhere('is_base_variant', 1)['weight_per_piece'] ?? ($variants[0]['weight_per_piece'] ?? 0);
+                $resolvedWeightPerPiece = (float)$baseVarWeight;
+            } elseif ($resolvedWeightPerPiece <= 0 && count($variants) > 0) {
                 $baseVarWeight = collect($variants)->firstWhere('is_base_variant', 1)['weight_per_piece'] ?? ($variants[0]['weight_per_piece'] ?? 0);
                 $resolvedWeightPerPiece = (float)$baseVarWeight;
             }
@@ -1591,9 +1607,10 @@ class ProductController extends Controller
 
                         // Price entered by user on product page is per 1 PCS. Carton price is multiplied by conversion factor.
                         $vSizeStr = trim((string)($sizes[$i] ?? '-'));
-                        $vWeightPerPiece = (float)($weight_factors[$i] ?? 0);
-                        if ($vWeightPerPiece <= 0 && !in_array($mode, ['by_kg', 'by_gm', 'by_ton'])) {
+                        if (!in_array($mode, ['by_kg', 'by_gm', 'by_ton'])) {
                             $vWeightPerPiece = $this->parseSizeWeightInGrams($vSizeStr);
+                        } else {
+                            $vWeightPerPiece = (float)($weight_factors[$i] ?? 0);
                         }
 
                         $variants[] = [
@@ -1657,7 +1674,10 @@ class ProductController extends Controller
             }
 
             $resolvedWeightPerPiece = (float)($request->weight_per_piece ?? 0);
-            if ($resolvedWeightPerPiece <= 0 && count($variants) > 0) {
+            if (!in_array($mode, ['by_kg', 'by_gm', 'by_ton']) && count($variants) > 0) {
+                $baseVarWeight = collect($variants)->firstWhere('is_base_variant', 1)['weight_per_piece'] ?? ($variants[0]['weight_per_piece'] ?? 0);
+                $resolvedWeightPerPiece = (float)$baseVarWeight;
+            } elseif ($resolvedWeightPerPiece <= 0 && count($variants) > 0) {
                 $baseVarWeight = collect($variants)->firstWhere('is_base_variant', 1)['weight_per_piece'] ?? ($variants[0]['weight_per_piece'] ?? 0);
                 $resolvedWeightPerPiece = (float)$baseVarWeight;
             }

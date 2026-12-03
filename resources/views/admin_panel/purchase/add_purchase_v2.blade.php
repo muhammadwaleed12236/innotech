@@ -1000,7 +1000,7 @@
                                 <th class="col-product text-left" style="width: 260px; min-width: 260px; max-width: 260px;">Item</th>
                                 <th style="width: 65px;" class="text-center" title="Unit / Carton">Carton</th>
                                 <th style="width: 65px;" class="text-center">Qty</th>
-                                <th style="width: 92px;" class="text-center" title="Total Calculated Weight / Size (Pieces × Piece Size)">Total<br>Size</th>
+                                <th style="width: 92px;" class="text-center" title="Net Weight (Pieces × Piece Weight)">Net<br>Weight</th>
                                 <th style="width: 95px;" class="text-center" title="Retail Value Exc. All Taxes">Retail<br>Value</th>
                                 <th style="width: 95px;" class="text-center" title="Trade Value Exc. All Taxes">Trade<br>Value</th>
                                 <th style="width: 70px;" class="text-center" title="Trade Discount Rate (%)">Disc -<br>Trader</th>
@@ -2433,7 +2433,7 @@
             function parsePieceSizeSpec(sizeStr, fallbackGrams = 0) {
                 const raw = String(sizeStr || '').trim();
                 if (raw && raw !== '-') {
-                    const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t|ml|milliliter|milliliters|l|ltr|litre|liter|litres|liters)$/i);
+                    const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|grm|grms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t|ml|milliliter|milliliters|l|ltr|ltrs|litre|liter|litres|liters)$/i);
                     if (m) {
                         const val = parseFloat(m[1]) || 0;
                         const u = m[2].toLowerCase();
