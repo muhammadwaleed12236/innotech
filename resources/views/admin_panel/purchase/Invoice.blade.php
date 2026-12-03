@@ -622,6 +622,22 @@
         return ($tPieces * $wPerPiece) / 1000.0;
     };
 
+    $formatKgToKgGm = function (float $kg): string {
+        $totalGrams = (int) round($kg * 1000);
+        if ($totalGrams <= 0) {
+            return '0 GM';
+        }
+        $wholeKg = intdiv($totalGrams, 1000);
+        $remGm = $totalGrams % 1000;
+        if ($wholeKg > 0 && $remGm > 0) {
+            return $wholeKg . ' KG ' . $remGm . ' GM';
+        }
+        if ($wholeKg > 0) {
+            return $wholeKg . ' KG';
+        }
+        return $remGm . ' GM';
+    };
+
     foreach ($purchase->items as $it) {
         $ppb = (float)($it->pieces_per_box > 0 ? $it->pieces_per_box : ($it->product->pieces_per_box ?? 1));
         if ($ppb <= 0) $ppb = 1;
@@ -841,8 +857,8 @@
                         <th style="width: 6%; text-align: center;">HS Code</th>
                         <th style="width: 4.5%; text-align: center;">Qty.</th>
                         <th style="width: 4.5%; text-align: center;">Del. Cart</th>
-                        <th style="width: 5.5%; text-align: center;">Net Wt.<br>(Kg)</th>
-                        <th style="width: 8%; text-align: center;">Retail Value Exc. All Taxes</th>
+                        <th style="width: 6.5%; text-align: center;">Net Wt.</th>
+                        <th style="width: 7.5%; text-align: center;">Retail Value Exc. All Taxes</th>
                         <th style="width: 8%; text-align: center;">Trade Value Exc. All Taxes</th>
                         <th style="width: 5%; text-align: center;">Disc Rate (%)</th>
                         <th style="width: 7%; text-align: center;">Discount Value</th>
@@ -940,7 +956,7 @@
                             <td class="text-center font-monospace">{{ $item->product->hs_code ?? '2007.9900' }}</td>
                             <td class="text-end font-monospace">{{ (int)$totalPieces }}</td>
                             <td class="text-end font-monospace">{{ number_format($numCartons, 2) }}</td>
-                            <td class="text-end font-monospace">{{ $rowNetWeightKg > 0 ? number_format($rowNetWeightKg, 3) : '—' }}</td>
+                            <td class="text-end font-monospace">{{ $rowNetWeightKg > 0 ? $formatKgToKgGm($rowNetWeightKg) : '—' }}</td>
                             <td class="text-end font-monospace">{{ number_format($rVal, 2) }}</td>
                             <td class="text-end font-monospace">{{ number_format($tVal, 2) }}</td>
                             <td class="text-end font-monospace">{{ number_format($discPct, 2) }} %</td>
@@ -959,7 +975,7 @@
                         <td></td>
                         <td class="text-end font-monospace fw-bold">{{ (int)$totQty }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totCartons, 2) }}</td>
-                        <td class="text-end font-monospace fw-bold">{{ number_format($totNetWeight, 3) }}</td>
+                        <td class="text-end font-monospace fw-bold">{{ $totNetWeight > 0 ? $formatKgToKgGm($totNetWeight) : '0 GM' }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totRetailVal, 2) }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totTradeVal, 2) }}</td>
                         <td></td>
@@ -975,7 +991,7 @@
                         <td></td>
                         <td class="text-end font-monospace fw-bold">{{ (int)$totQty }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totCartons, 2) }}</td>
-                        <td class="text-end font-monospace fw-bold">{{ number_format($totNetWeight, 3) }}</td>
+                        <td class="text-end font-monospace fw-bold">{{ $totNetWeight > 0 ? $formatKgToKgGm($totNetWeight) : '0 GM' }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totRetailVal, 2) }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totTradeVal, 2) }}</td>
                         <td></td>
@@ -1041,11 +1057,11 @@
                     </tr>
                     <tr>
                         <td>Net Weight</td>
-                        <td class="font-monospace">{{ number_format($totNetWeight, 3) }} KG</td>
+                        <td class="font-monospace">{{ $totNetWeight > 0 ? $formatKgToKgGm($totNetWeight) : '0 GM' }}</td>
                     </tr>
                     <tr>
                         <td>Gross Weight</td>
-                        <td class="font-monospace">{{ number_format($totGrossWeight, 3) }} KG</td>
+                        <td class="font-monospace">{{ $totGrossWeight > 0 ? $formatKgToKgGm($totGrossWeight) : '0 GM' }}</td>
                     </tr>
                 </table>
             </div>

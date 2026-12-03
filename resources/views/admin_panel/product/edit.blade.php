@@ -880,17 +880,27 @@
                 const total = num * ppb;
                 const fmt = (v) => parseFloat(v.toFixed(3)).toString();
 
+                const fmtWeightGrams = (g) => {
+                    const rg = Math.round(g);
+                    if (rg >= 1000) {
+                        const wk = Math.floor(rg / 1000);
+                        const rm = rg % 1000;
+                        return rm > 0 ? `${wk} KG ${rm} GM` : `${wk} KG`;
+                    }
+                    return `${fmt(g)} GM`;
+                };
+
                 let display = '';
                 if (['mg'].includes(u)) {
                     const g = total / 1000;
-                    display = g >= 1000 ? `${fmt(g / 1000)} KG` : (g >= 1 ? `${fmt(g)} GM` : `${fmt(total)} MG`);
-                } else if (['gm', 'gms', 'g', 'gram', 'grams'].includes(u)) {
-                    display = total >= 1000 ? `${fmt(total / 1000)} KG` : `${fmt(total)} GM`;
+                    display = g >= 1 ? fmtWeightGrams(g) : `${fmt(total)} MG`;
+                } else if (['gm', 'gms', 'grm', 'grms', 'g', 'gram', 'grams'].includes(u)) {
+                    display = fmtWeightGrams(total);
                 } else if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(u)) {
-                    display = `${fmt(total)} KG`;
+                    display = fmtWeightGrams(total * 1000);
                 } else if (['ml', 'milliliter', 'milliliters'].includes(u)) {
                     display = total >= 1000 ? `${fmt(total / 1000)} L` : `${fmt(total)} ML`;
-                } else if (['l', 'ltr', 'litre', 'liter', 'litres', 'liters'].includes(u)) {
+                } else if (['l', 'ltr', 'ltrs', 'litre', 'liter', 'litres', 'liters'].includes(u)) {
                     display = `${fmt(total)} L`;
                 }
                 if (!display) return '';

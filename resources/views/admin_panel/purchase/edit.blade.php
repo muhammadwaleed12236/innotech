@@ -2462,7 +2462,13 @@
                 if (!totalBaseVal || totalBaseVal <= 0) return '—';
                 const fmt = (n) => parseFloat(n.toFixed(3)).toString();
                 if (kind === 'weight') {
-                    return totalBaseVal >= 1000 ? `${fmt(totalBaseVal / 1000)} KG` : `${fmt(totalBaseVal)} GM`;
+                    const totalGrams = Math.round(totalBaseVal);
+                    if (totalGrams >= 1000) {
+                        const wholeKg = Math.floor(totalGrams / 1000);
+                        const remGm = totalGrams % 1000;
+                        return remGm > 0 ? `${wholeKg} KG ${remGm} GM` : `${wholeKg} KG`;
+                    }
+                    return `${fmt(totalBaseVal)} GM`;
                 }
                 if (kind === 'volume') {
                     return totalBaseVal >= 1000 ? `${fmt(totalBaseVal / 1000)} L` : `${fmt(totalBaseVal)} ML`;
