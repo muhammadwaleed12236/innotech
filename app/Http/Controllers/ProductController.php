@@ -12,6 +12,7 @@ use App\Models\Unit;
 use App\Models\WarehouseStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Milon\Barcode\DNS1D;
 
@@ -288,8 +289,8 @@ class ProductController extends Controller
             }
 
             if (count($variants) > 0) {
-                $cacheKey = 'prod_var_search_' . $p->id . '_' . ((int)$stockPieces) . '_az_' . ($allowZero ? '1' : '0');
-                $allExpanded = \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function() use ($p, $variants, $unitName, $stockPieces, $ppb, $custDisc, $allowZero) {
+                $cacheKey = 'prod_var_search_' . $p->id . '_' . ((int)$stockPieces) . '_az_' . ($allowZero ? '1' : '0') . '_' . substr(md5((string)$p->color . '|' . (string)$p->weight_per_piece . '|' . (string)$p->pieces_per_box), 0, 8);
+                $allExpanded = Cache::remember($cacheKey, 60, function() use ($p, $variants, $unitName, $stockPieces, $ppb, $custDisc, $allowZero) {
                 // Fetch all sales and returns for this product to distribute
                 $salesList = DB::table('sale_items')
                     ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
