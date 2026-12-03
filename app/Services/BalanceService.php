@@ -467,6 +467,13 @@ class BalanceService
             $custEntries = JournalEntry::where('party_type', Customer::class)
                 ->where('party_id', $customerId)
                 ->whereBetween('entry_date', [$startDate, $endDate])
+                ->whereNotExists(function ($q) {
+                    $q->select(\DB::raw(1))
+                        ->from('sales')
+                        ->whereColumn('sales.id', 'journal_entries.source_id')
+                        ->whereIn('journal_entries.source_type', [Sale::class, 'Sale'])
+                        ->whereIn('sales.sale_status', ['quotation', 'booked', 'cancelled']);
+                })
                 ->orderBy('entry_date')
                 ->orderBy('id')
                 ->get();

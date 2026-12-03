@@ -232,7 +232,7 @@ class HomeController extends Controller
 
             if ($user->can('sales.view')) {
                 $salesQuery = $scopeBranch(DB::table('sales'))
-                    ->whereNotIn('sale_status', ['cancelled', 'returned']);
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked']);
                 if ($filterPeriod !== 'all') {
                     $salesQuery->whereBetween('created_at', [$startDtStr, $endDtStr]);
                 }
@@ -240,27 +240,27 @@ class HomeController extends Controller
 
                 $salesPrevPeriod = (float) $scopeBranch(DB::table('sales'))
                     ->whereBetween('created_at', [$prevStartDtStr, $prevEndDtStr])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                     ->sum('total_net');
 
                 $salesToday = (float) $scopeBranch(DB::table('sales'))
                     ->whereDate('created_at', $today)
-                    ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                     ->sum('total_net');
 
                 $salesThisWeek = (float) $scopeBranch(DB::table('sales'))
                     ->whereBetween('created_at', [$today->copy()->startOfWeek(), $today->copy()->endOfWeek()])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                     ->sum('total_net');
 
                 $salesThisMonth = (float) $scopeBranch(DB::table('sales'))
                     ->whereBetween('created_at', [$today->copy()->startOfMonth(), $today->copy()->endOfMonth()])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                     ->sum('total_net');
 
                 // Cash vs Credit Sales
                 $salesCashQuery = $scopeBranch(DB::table('sales'))
-                    ->whereNotIn('sale_status', ['cancelled', 'returned']);
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked']);
                 if ($filterPeriod !== 'all') {
                     $salesCashQuery->whereBetween('created_at', [$startDtStr, $endDtStr]);
                 }
@@ -299,7 +299,7 @@ class HomeController extends Controller
                     $date = Carbon::today()->subDays($i)->format('Y-m-d');
                     return (float) $scopeBranch(DB::table('sales'))
                         ->whereDate('created_at', $date)
-                        ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                         ->sum('total_net');
                 });
 
@@ -319,7 +319,7 @@ class HomeController extends Controller
                     $wEnd = $wStart->copy()->endOfWeek();
                     return (float) $scopeBranch(DB::table('sales'))
                         ->whereBetween('created_at', [$wStart, $wEnd])
-                        ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                         ->sum('total_net');
                 });
                 $weeklyPurchData = collect([3, 2, 1, 0])->map(function ($i) use ($user, $scopeBranch) {
@@ -339,7 +339,7 @@ class HomeController extends Controller
                     return (float) $scopeBranch(DB::table('sales'))
                         ->whereMonth('created_at', $m)
                         ->whereYear('created_at', Carbon::now()->year)
-                        ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                         ->sum('total_net');
                 });
                 $monthlyPurchData = collect($months)->map(function ($m) use ($user, $scopeBranch) {
@@ -502,7 +502,7 @@ class HomeController extends Controller
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
                 $salesLifetime = (float) $scopeBranch(DB::table('sales'))
-                    ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                     ->sum('total_net');
 
                 // Top Suppliers by Purchases
@@ -678,7 +678,7 @@ class HomeController extends Controller
                     // Branch-scoped receivables: strictly from this branch's sales
                     $totalReceivables = (float) DB::table('sales')
                         ->where('branch_id', $currentBranchId)
-                        ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                         ->selectRaw('COALESCE(SUM(GREATEST(total_net - COALESCE(cash, 0), 0)), 0) as due')
                         ->value('due');
                 } else {
@@ -695,7 +695,7 @@ class HomeController extends Controller
                     }
                     if ($totalReceivables <= 0) {
                         $totalReceivables = (float) DB::table('sales')
-                            ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                            ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                             ->selectRaw('COALESCE(SUM(total_net - COALESCE(cash, 0)), 0) as due')
                             ->value('due');
                     }
@@ -1113,7 +1113,7 @@ class HomeController extends Controller
                 $bSales = (float) DB::table('sales')
                     ->where('branch_id', $b->id)
                     ->whereBetween('created_at', [$startDtStr, $endDtStr])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
                     ->sum('total_net');
 
                 $bPurchases = (float) DB::table('purchases')
@@ -1462,7 +1462,7 @@ class HomeController extends Controller
             : ($branchId && $branchId !== 'all' ? (int) $branchId : null);
 
         $today = Carbon::today();
-        $salesQuery = DB::table('sales')->whereDate('created_at', $today)->whereNotIn('sale_status', ['cancelled', 'returned']);
+        $salesQuery = DB::table('sales')->whereDate('created_at', $today)->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked']);
         $purchasesQuery = DB::table('purchases')->whereNull('deleted_at')->whereDate('purchase_date', $today)->whereIn('status_purchase', ['approved', 'posted', 'Partial']);
         $expensesQuery = DB::table('expense_vouchers')->whereDate('entry_date', $today);
         $hasExpBranch = \Illuminate\Support\Facades\Schema::hasColumn('expense_vouchers', 'branch_id');
