@@ -106,6 +106,46 @@ class ProductController extends Controller
         }
     }
 
+    /**
+     * Parse a piece size string (e.g. "400gm", "1.5kg", "500mg") into grams.
+     */
+    private function parseSizeWeightInGrams(?string $sizeStr): float
+    {
+        $raw = strtolower(trim((string) $sizeStr));
+        if ($raw === '' || $raw === '-') {
+            return 0.0;
+        }
+        if (preg_match('/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t)$/i', $raw, $m)) {
+            $num = (float) $m[1];
+            $unit = strtolower($m[2]);
+            if ($num <= 0) {
+                return 0.0;
+            }
+            if (in_array($unit, ['kg', 'kgs', 'kilogram', 'kilograms'], true)) {
+                return round($num * 1000, 4);
+            }
+            if (in_array($unit, ['ton', 'tons', 'tonne', 'tonnes', 't'], true)) {
+                return round($num * 1000000, 4);
+            }
+            if (in_array($unit, ['mg', 'milligram', 'milligrams'], true)) {
+                return round($num / 1000, 4);
+            }
+            return round($num, 4);
+        }
+
+        return 0.0;
+    }
+
+    /**
+     * Clear cached default pages for product Select2 search.
+     */
+    private function forgetProductSearchCache(): void
+    {
+        for ($p = 1; $p <= 10; $p++) {
+            Cache::forget('products_ajax_default_page_' . $p);
+        }
+    }
+
     // ===== High Performance Select2 Search (Ajax) =====
     public function ajaxSearch(Request $request)
     {
@@ -114,7 +154,7 @@ class ProductController extends Controller
         $page = (int) ($request->get('page') ?? 1);
 
         $query = Product::query()
-            ->select('id', 'item_name', 'tracking_type', 'item_code', 'barcode_path', 'size_mode', 'unit_id', 'height', 'width', 'pieces_per_box', 'purchase_price_per_box', 'purchase_price_per_m2', 'purchase_price_per_piece', 'pieces_per_m2', 'purchase_discount_percent', 'sale_discount_percent', 'color', 'sale_price_per_piece', 'sale_price_per_box', 'retail_price', 'trade_price', 'is_third_schedule', 'hs_code', 'tax_type_id', 'model')
+            ->select('id', 'item_name', 'tracking_type', 'item_code', 'barcode_path', 'size_mode', 'unit_id', 'height', 'width', 'pieces_per_box', 'purchase_price_per_box', 'purchase_price_per_m2', 'purchase_price_per_piece', 'pieces_per_m2', 'purchase_discount_percent', 'sale_discount_percent', 'color', 'sale_price_per_piece', 'sale_price_per_box', 'retail_price', 'trade_price', 'is_third_schedule', 'hs_code', 'tax_type_id', 'model', 'weight_per_piece')
             ->with(['unit', 'taxType']);
 
         $user = auth()->user();
@@ -499,6 +539,9 @@ class ProductController extends Controller
                         'tax_applied_on' => $p->taxType->tax_applied_on ?? ($p->is_third_schedule ? 'retail_value' : 'trade_value'),
                         'wholesale_price' => $v['wholesale_price'] ?? $p->wholesale_price ?? 0,
                         'weight_per_piece' => $v['weight_per_piece'] ?? $p->weight_per_piece ?? 0,
+                        'piece_size' => (isset($v['size']) && trim((string)$v['size']) !== '' && trim((string)$v['size']) !== '-')
+                            ? trim((string)$v['size'])
+                            : ((float)($v['weight_per_piece'] ?? $p->weight_per_piece ?? 0) > 0 ? ((float)($v['weight_per_piece'] ?? $p->weight_per_piece) . 'gm') : ''),
                         'purchase_price_per_piece' => $v['purch_price'] ?? $p->purchase_price_per_piece ?? 0,
                         'purchase_price_per_box' => ($v['purch_price'] ?? $p->purchase_price_per_piece ?? 0) * $vPpb,
                         'purchase_price_per_m2' => $p->purchase_price_per_m2 ?? 0,
@@ -616,6 +659,7 @@ class ProductController extends Controller
                 'tax_applied_on' => $p->taxType->tax_applied_on ?? ($p->is_third_schedule ? 'retail_value' : 'trade_value'),
                 'wholesale_price' => $p->wholesale_price ?? 0,
                 'weight_per_piece' => $p->weight_per_piece ?? 0,
+                'piece_size' => (float)($p->weight_per_piece ?? 0) > 0 ? ((float)$p->weight_per_piece . 'gm') : '',
                 'purchase_price_per_piece' => $p->purchase_price_per_piece ?? 0,
                 'purchase_price_per_box' => $p->purchase_price_per_box ?? (($p->purchase_price_per_piece ?? 0) * $ppb),
                 'purchase_price_per_m2' => $p->purchase_price_per_m2 ?? 0,
@@ -1050,15 +1094,20 @@ class ProductController extends Controller
                         $vWholesalePrice = (float)($wholesale_prices[$i] ?? 0);
 
                         // Price entered by user on product page is per 1 PCS. Carton price is multiplied by conversion factor.
+                        $vSizeStr = trim((string)($sizes[$i] ?? '-'));
+                        $vWeightPerPiece = (float)($weight_factors[$i] ?? 0);
+                        if ($vWeightPerPiece <= 0 && !in_array($mode, ['by_kg', 'by_gm', 'by_ton'])) {
+                            $vWeightPerPiece = $this->parseSizeWeightInGrams($vSizeStr);
+                        }
 
                         $variants[] = [
                             'name' => $names[$i],
-                            'size' => $sizes[$i] ?? '-',
+                            'size' => $vSizeStr !== '' ? $vSizeStr : '-',
                             'color' => $colors[$i] ?? '-',
                             'stock' => 0,
                             'sale_price' => $vSalePrice,
                             'wholesale_price' => $vWholesalePrice,
-                            'weight_per_piece' => $weight_factors[$i] ?? 0,
+                            'weight_per_piece' => $vWeightPerPiece,
                             'purch_price' => $vPurchPrice,
                             'sale_discount_percent' => (float)($sale_discounts[$i] ?? 0),
                             'purchase_discount_percent' => (float)($purch_discounts[$i] ?? 0),
@@ -1101,6 +1150,12 @@ class ProductController extends Controller
             }
 
             // Create product
+            $resolvedWeightPerPiece = (float)($request->weight_per_piece ?? 0);
+            if ($resolvedWeightPerPiece <= 0 && count($variants) > 0) {
+                $baseVarWeight = collect($variants)->firstWhere('is_base_variant', 1)['weight_per_piece'] ?? ($variants[0]['weight_per_piece'] ?? 0);
+                $resolvedWeightPerPiece = (float)$baseVarWeight;
+            }
+
             $product = Product::create([
                 'creater_id' => $userId,
                 'category_id' => $request->category_id,
@@ -1135,7 +1190,7 @@ class ProductController extends Controller
                 'sale_price_per_box' => $salePricePerBox,
                 'sale_price_per_piece' => $salePricePerPiece,
                 'wholesale_price' => $request->wholesale_price ?? 0,
-                'weight_per_piece' => $request->weight_per_piece ?? 0,
+                'weight_per_piece' => $resolvedWeightPerPiece,
                 'purchase_price_per_piece' => $purchasePricePerPiece,
                 'purchase_price_per_box' => $purchasePricePerBox,
                 'hs_code' => $request->hs_code,
@@ -1278,6 +1333,8 @@ class ProductController extends Controller
                 }
             }
         });
+
+        $this->forgetProductSearchCache();
 
         if ($request->wantsJson()) {
             return response()->json([
@@ -1532,15 +1589,20 @@ class ProductController extends Controller
                         $vWholesalePrice = (float)($wholesale_prices[$i] ?? 0);
 
                         // Price entered by user on product page is per 1 PCS. Carton price is multiplied by conversion factor.
+                        $vSizeStr = trim((string)($sizes[$i] ?? '-'));
+                        $vWeightPerPiece = (float)($weight_factors[$i] ?? 0);
+                        if ($vWeightPerPiece <= 0 && !in_array($mode, ['by_kg', 'by_gm', 'by_ton'])) {
+                            $vWeightPerPiece = $this->parseSizeWeightInGrams($vSizeStr);
+                        }
 
                         $variants[] = [
                             'name' => $names[$i],
-                            'size' => $sizes[$i] ?? '-',
+                            'size' => $vSizeStr !== '' ? $vSizeStr : '-',
                             'color' => $colors[$i] ?? '-',
                             'stock' => $stocks[$i] ?? 0,
                             'sale_price' => $vSalePrice,
                             'wholesale_price' => $vWholesalePrice,
-                            'weight_per_piece' => $weight_factors[$i] ?? 0,
+                            'weight_per_piece' => $vWeightPerPiece,
                             'purch_price' => $vPurchPrice,
                             'sale_discount_percent' => (float)($sale_discounts[$i] ?? 0),
                             'purchase_discount_percent' => (float)($purch_discounts[$i] ?? 0),
@@ -1593,6 +1655,12 @@ class ProductController extends Controller
                 $newTrackingType = 'simple';
             }
 
+            $resolvedWeightPerPiece = (float)($request->weight_per_piece ?? 0);
+            if ($resolvedWeightPerPiece <= 0 && count($variants) > 0) {
+                $baseVarWeight = collect($variants)->firstWhere('is_base_variant', 1)['weight_per_piece'] ?? ($variants[0]['weight_per_piece'] ?? 0);
+                $resolvedWeightPerPiece = (float)$baseVarWeight;
+            }
+
             Product::where('id', $id)->update([
                 'creater_id' => $userId,
                 'category_id' => $request->category_id,
@@ -1631,7 +1699,7 @@ class ProductController extends Controller
                 'sale_price_per_box' => $salePricePerBox,
                 'sale_price_per_piece' => $salePricePerPiece,
                 'wholesale_price' => $request->wholesale_price ?? 0,
-                'weight_per_piece' => $request->weight_per_piece ?? 0,
+                'weight_per_piece' => $resolvedWeightPerPiece,
                 'purchase_price_per_piece' => $purchasePricePerPiece,
                 'purchase_price_per_box' => $purchasePricePerBox,
                 'hs_code' => $request->hs_code,
@@ -1807,6 +1875,8 @@ class ProductController extends Controller
                 $this->upsertStocks($id, $adjQty, 1, 1);
             }
         });
+
+        $this->forgetProductSearchCache();
 
         if ($request->wantsJson()) {
             return response()->json(['status' => 'success', 'message' => 'Product updated successfully']);

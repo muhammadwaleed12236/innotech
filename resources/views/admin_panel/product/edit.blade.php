@@ -364,7 +364,7 @@
                                                 <thead class="table-light">
                                                     <tr>
                                                         <th class="text-uppercase text-muted p-1" style="min-width: 140px; font-size: 10px;">Variant Name</th>
-                                                        <th class="text-uppercase text-muted p-1" style="width: 80px; font-size: 10px;">Model</th>
+                                                        <th class="text-uppercase text-muted p-1" style="width: 110px; font-size: 10px;">Size</th>
                                                         <th class="text-uppercase text-muted p-1" style="width: 80px; font-size: 10px;">Color</th>
                                                         <th class="text-uppercase text-muted p-1" style="width: 75px; font-size: 10px;">Unit</th>
                                                         <th class="text-uppercase text-muted p-1 text-center" style="width: 90px; font-size: 10px;">Initial Stock</th>
@@ -723,7 +723,7 @@
                         <input type="text" class="form-control-pro form-control-sm base-name-input fw-bold" name="variant_name[]" value="${escapeHtml(nameVal)}" placeholder="Name" data-vid="${vid}">
                         <input type="hidden" name="variant_is_base[]" value="1">
                     </td>
-                    <td class="p-1"><input type="text" class="form-control-pro form-control-sm" name="variant_size[]" value="${escapeHtml(sizeVal)}" placeholder="Model"></td>
+                    <td class="p-1"><input type="text" class="form-control-pro form-control-sm variant-size-input" name="variant_size[]" value="${escapeHtml(sizeVal)}" placeholder="e.g. 400gm, 1kg, 500ml"><div class="variant-size-preview text-success fw-bold mt-1 d-none" style="font-size:10px; line-height:1.15;"></div></td>
                     <td class="p-1"><input type="text" class="form-control-pro form-control-sm" name="variant_color[]" value="${escapeHtml(colorVal)}" placeholder="Color"></td>
                     <td class="p-1">
                         <select class="form-select form-select-sm fw-bold text-primary px-1" name="variant_unit[]" style="font-size:11px;">
@@ -788,6 +788,7 @@
                     });
                 }
                 toggleFactorColumns();
+                updateVariantSizePreview(tr);
             }
 
             function updateVariantStocksFromBase() {
@@ -859,6 +860,61 @@
                 updateVariantStocksFromBase();
             }
 
+            function computeSizePreviewText(sizeStr, convFactor) {
+                const raw = String(sizeStr || '').trim().toLowerCase();
+                if (!raw || raw === '-') return '';
+                const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|g|gram|grams|mg|ml|milliliter|milliliters|l|ltr|litre|liter|litres|liters)$/i);
+                if (!m) return '';
+                const num = parseFloat(m[1]);
+                if (!num || num <= 0) return '';
+                const u = m[2].toLowerCase();
+                const ppb = parseFloat(convFactor) > 0 ? parseFloat(convFactor) : 1;
+                const total = num * ppb;
+                const fmt = (v) => parseFloat(v.toFixed(3)).toString();
+
+                let display = '';
+                if (['mg'].includes(u)) {
+                    const g = total / 1000;
+                    display = g >= 1000 ? `${fmt(g / 1000)} KG` : (g >= 1 ? `${fmt(g)} GM` : `${fmt(total)} MG`);
+                } else if (['gm', 'gms', 'g', 'gram', 'grams'].includes(u)) {
+                    display = total >= 1000 ? `${fmt(total / 1000)} KG` : `${fmt(total)} GM`;
+                } else if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(u)) {
+                    display = `${fmt(total)} KG`;
+                } else if (['ml', 'milliliter', 'milliliters'].includes(u)) {
+                    display = total >= 1000 ? `${fmt(total / 1000)} L` : `${fmt(total)} ML`;
+                } else if (['l', 'ltr', 'litre', 'liter', 'litres', 'liters'].includes(u)) {
+                    display = `${fmt(total)} L`;
+                }
+                if (!display) return '';
+                return ppb > 1 ? `1 Ctn = ${display}` : `1 Pc = ${display}`;
+            }
+
+            function updateVariantSizePreview(tr) {
+                if (!tr) return;
+                const sizeInput = tr.querySelector('input[name="variant_size[]"]');
+                const convInput = tr.querySelector('input[name="variant_conv_factor[]"]');
+                const previewEl = tr.querySelector('.variant-size-preview');
+                if (!previewEl) return;
+                const txt = computeSizePreviewText(sizeInput ? sizeInput.value : '', convInput ? convInput.value : 1);
+                if (txt) {
+                    previewEl.textContent = txt;
+                    previewEl.classList.remove('d-none');
+                } else {
+                    previewEl.textContent = '';
+                    previewEl.classList.add('d-none');
+                }
+            }
+
+            if (variantsBody && !variantsBody.dataset.sizePreviewBound) {
+                variantsBody.dataset.sizePreviewBound = '1';
+                variantsBody.addEventListener('input', function(e) {
+                    if (e.target && (e.target.name === 'variant_size[]' || e.target.name === 'variant_conv_factor[]')) {
+                        const row = e.target.closest('tr');
+                        updateVariantSizePreview(row);
+                    }
+                });
+            }
+
             function addVariantRow(weightGrams = null, v = null) {
                 if (!variantsBody) return;
                 const tr = document.createElement('tr');
@@ -916,7 +972,7 @@
                         <input type="text" class="form-control-pro form-control-sm var-name-input" name="variant_name[]" value="${escapeHtml(suggestedName)}" placeholder="Name">
                         <input type="hidden" name="variant_is_base[]" value="0">
                     </td>
-                    <td class="p-1"><input type="text" class="form-control-pro form-control-sm" name="variant_size[]" value="${escapeHtml(sizeVal)}" placeholder="Model (e.g. 12/128, 30cm)"></td>
+                    <td class="p-1"><input type="text" class="form-control-pro form-control-sm variant-size-input" name="variant_size[]" value="${escapeHtml(sizeVal)}" placeholder="e.g. 400gm, 1kg, 500ml"><div class="variant-size-preview text-success fw-bold mt-1 d-none" style="font-size:10px; line-height:1.15;"></div></td>
                     <td class="p-1"><input type="text" class="form-control-pro form-control-sm" name="variant_color[]" value="${escapeHtml(colorVal)}" placeholder="Color"></td>
                     <td class="p-1">
                         <select class="form-select form-select-sm px-1 fw-bold text-dark" name="variant_unit[]" style="font-size:11px;">
@@ -995,6 +1051,7 @@
                 toggleFactorColumns();
                 updateVariantStocksFromBase();
                 updateCartonPriceRow(tr);
+                updateVariantSizePreview(tr);
             }
 
             function updateCartonPriceRow(row) {
@@ -1526,8 +1583,9 @@
                     </div>
                     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
                         <div class="mob-field-group">
-                            <div class="mob-label">Model</div>
-                            <input type="text" class="mob-input mob-sync" data-field="variant_size[]" value="${escapeHtml(sizeVal)}" placeholder="12/128, M...">
+                            <div class="mob-label">Size</div>
+                            <input type="text" class="mob-input mob-sync" data-field="variant_size[]" value="${escapeHtml(sizeVal)}" placeholder="e.g. 400gm, 1kg, 500ml">
+                            <div class="mob-size-preview text-success fw-bold mt-1" style="font-size:10px;">${computeSizePreviewText(sizeVal, convVal)}</div>
                         </div>
                         <div class="mob-field-group">
                             <div class="mob-label">Color</div>

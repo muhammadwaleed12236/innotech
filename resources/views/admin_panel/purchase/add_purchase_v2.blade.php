@@ -1000,6 +1000,7 @@
                                 <th class="col-product text-left" style="width: 260px; min-width: 260px; max-width: 260px;">Item</th>
                                 <th style="width: 65px;" class="text-center" title="Unit / Carton">Carton</th>
                                 <th style="width: 65px;" class="text-center">Qty</th>
+                                <th style="width: 92px;" class="text-center" title="Total Calculated Weight / Size (Pieces × Piece Size)">Total<br>Size</th>
                                 <th style="width: 95px;" class="text-center" title="Retail Value Exc. All Taxes">Retail<br>Value</th>
                                 <th style="width: 95px;" class="text-center" title="Trade Value Exc. All Taxes">Trade<br>Value</th>
                                 <th style="width: 70px;" class="text-center" title="Trade Discount Rate (%)">Disc -<br>Trader</th>
@@ -1024,6 +1025,7 @@
                                 <td class="text-center fw-bold text-secondary py-2" style="font-size: 11px;"><span id="footItemCount">0</span> Items</td>
                                 <td class="text-center text-muted py-2" style="font-size: 11px;">—</td>
                                 <td class="text-center fw-bold text-dark py-2 font-monospace" style="font-size: 12.5px;" id="footQtyTotal">0</td>
+                                <td class="text-center fw-bold text-primary py-2 font-monospace" style="font-size: 12px;" id="footSizeTotal">—</td>
                                 <td class="text-end fw-bold text-dark py-2 pe-1 font-monospace" style="font-size: 12.5px;" id="tRetailValue">0.00</td>
                                 <td class="text-end fw-bold text-dark py-2 pe-1 font-monospace" style="font-size: 12.5px;" id="tTradeValue">0.00</td>
                                 <td class="text-center text-muted py-2" style="font-size: 11px;">—</td>
@@ -2019,6 +2021,7 @@
                         <input type="hidden" class="tracking-type-hidden" name="tracking_type[]" value="">
                         <input type="hidden" class="hidden-tax-type-id" name="item_tax_type_id[]" value="">
                         <input type="hidden" class="hidden-is-third-schedule" name="is_third_schedule[]" value="0">
+                        <input type="hidden" class="hidden-piece-size" value="">
                         <div class="row-tracking-badges d-flex flex-wrap align-items-center gap-1 px-1 py-0">
                             <span class="badge bg-light text-muted border row-tax-badge me-1" style="cursor:pointer; font-size:0.68rem;" title="Click to change Tax Schedule"><i class="fas fa-file-invoice-dollar me-1"></i><span class="tax-badge-text">Tax: Auto</span></span>
                         </div>
@@ -2028,6 +2031,10 @@
                     </td>
                     <td>
                         <input type="number" step="any" min="0.01" name="qty[]" class="form-control text-center main-qty-input fw-bold" value="1" placeholder="Qty">
+                    </td>
+                    <td class="text-center align-middle total-size-cell">
+                        <div class="fw-bold text-primary total-size-display font-monospace" style="font-size: 12px; line-height: 1.15;">—</div>
+                        <div class="text-muted total-size-sub" style="font-size: 9.5px; line-height: 1.1;"></div>
                     </td>
                     <td>
                         <input type="number" step="0.01" class="form-control text-end item-retail-value fw-semibold" name="retail_value[]" value="0.00" title="Retail Value Exc. All Taxes">
@@ -2258,9 +2265,12 @@
                     $row.find('.hidden-length').val(data.length || '');
                     $row.find('.hidden-width').val(data.width || '');
                     $row.find('.hidden-variant-data').val(data.variant_data || '');
+                    $row.find('.hidden-piece-size').val(data.piece_size || '');
 
                     $row.data('sizemode', data.size_mode);
                     $row.data('pieces_per_m2', Number(data.pieces_per_m2) || 0);
+                    $row.data('piece_size', data.piece_size || '');
+                    $row.data('weight_per_piece', Number(data.weight_per_piece) || 0);
                     $row.data('p_price_piece', pPiece);
                     $row.data('p_price_box', pBox);
                     $row.data('r_price_piece', rPiece);
@@ -2420,6 +2430,105 @@
                 }
             });
 
+            function parsePieceSizeSpec(sizeStr, fallbackGrams = 0) {
+                const raw = String(sizeStr || '').trim();
+                if (raw && raw !== '-') {
+                    const m = raw.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t|ml|milliliter|milliliters|l|ltr|litre|liter|litres|liters)$/i);
+                    if (m) {
+                        const val = parseFloat(m[1]) || 0;
+                        const u = m[2].toLowerCase();
+                        if (val > 0) {
+                            if (['kg', 'kgs', 'kilogram', 'kilograms'].includes(u)) return { kind: 'weight', baseUnitVal: val * 1000, rawLabel: raw };
+                            if (['ton', 'tons', 'tonne', 'tonnes', 't'].includes(u)) return { kind: 'weight', baseUnitVal: val * 1000000, rawLabel: raw };
+                            if (['mg', 'milligram', 'milligrams'].includes(u)) return { kind: 'weight', baseUnitVal: val / 1000, rawLabel: raw };
+                            if (['gm', 'gms', 'g', 'gram', 'grams'].includes(u)) return { kind: 'weight', baseUnitVal: val, rawLabel: raw };
+                            if (['l', 'ltr', 'litre', 'liter', 'litres', 'liters'].includes(u)) return { kind: 'volume', baseUnitVal: val * 1000, rawLabel: raw };
+                            if (['ml', 'milliliter', 'milliliters'].includes(u)) return { kind: 'volume', baseUnitVal: val, rawLabel: raw };
+                        }
+                    }
+                    return { kind: 'text', baseUnitVal: 0, rawLabel: raw };
+                }
+                const fb = parseFloat(fallbackGrams) || 0;
+                if (fb > 0) {
+                    const lbl = fb >= 1000 ? `${parseFloat((fb / 1000).toFixed(3))}kg` : `${parseFloat(fb.toFixed(3))}gm`;
+                    return { kind: 'weight', baseUnitVal: fb, rawLabel: lbl };
+                }
+                return { kind: 'none', baseUnitVal: 0, rawLabel: '' };
+            }
+
+            function formatTotalMeasure(kind, totalBaseVal) {
+                if (!totalBaseVal || totalBaseVal <= 0) return '—';
+                const fmt = (n) => parseFloat(n.toFixed(3)).toString();
+                if (kind === 'weight') {
+                    return totalBaseVal >= 1000 ? `${fmt(totalBaseVal / 1000)} KG` : `${fmt(totalBaseVal)} GM`;
+                }
+                if (kind === 'volume') {
+                    return totalBaseVal >= 1000 ? `${fmt(totalBaseVal / 1000)} L` : `${fmt(totalBaseVal)} ML`;
+                }
+                return '—';
+            }
+
+            function updateRowSizeDisplay($row) {
+                const qtyStr = String($row.find('.main-qty-input').val() || '0').trim();
+                const qty = parseFloat(qtyStr) || 0;
+                const unitVal = ($row.find('.unit-input-val').val() || $row.find('.unit-toggle-btn').attr('data-unit') || '').toLowerCase();
+                const ppb = parseFloat($row.find('.hidden-pieces-per-box').val()) || parseFloat($row.data('pieces_per_box')) || 1;
+                const sizeMode = $row.find('.hidden-size-mode').val() || $row.data('sizemode') || '';
+                const pieceSizeStr = $row.find('.hidden-piece-size').val() || $row.data('piece_size') || '';
+                const weightPerPiece = parseFloat($row.data('weight_per_piece')) || 0;
+
+                const $disp = $row.find('.total-size-display');
+                const $sub = $row.find('.total-size-sub');
+
+                // Weight-based products entered directly in Kg / Gm
+                if (unitVal === 'kg' || unitVal === 'gm' || unitVal === 'g') {
+                    const grams = (unitVal === 'kg') ? (qty * 1000) : qty;
+                    $disp.text(qty > 0 ? formatTotalMeasure('weight', grams) : '—');
+                    $sub.text(qty > 0 ? `${qty} ${unitVal.toUpperCase()}` : '');
+                    return { grams: Math.max(0, grams), ml: 0 };
+                }
+
+                const spec = parsePieceSizeSpec(pieceSizeStr, weightPerPiece);
+                const isPiece = ['pcs', 'piece', 'pieces'].includes(unitVal);
+                const isCarton = ['carton', 'ctn', 'bundal', 'box'].includes(unitVal) || (!isPiece && ['by_cartons', 'by_bandal'].includes(sizeMode));
+
+                let totalPieces = qty;
+                if (isCarton && !isPiece) {
+                    let s = qtyStr;
+                    if (s.startsWith('.')) s = '0' + s;
+                    if (s.includes('.')) {
+                        const parts = s.split('.');
+                        const b = parseInt(parts[0], 10) || 0;
+                        const l = parseInt(parts[1], 10) || 0;
+                        totalPieces = (b * ppb) + l;
+                    } else {
+                        totalPieces = (parseInt(s, 10) || 0) * ppb;
+                    }
+                }
+
+                if (spec.kind === 'weight' && totalPieces > 0) {
+                    const grams = totalPieces * spec.baseUnitVal;
+                    $disp.text(formatTotalMeasure('weight', grams));
+                    $sub.text(`${parseFloat(totalPieces.toFixed(2))} pcs × ${spec.rawLabel}`);
+                    return { grams, ml: 0 };
+                }
+                if (spec.kind === 'volume' && totalPieces > 0) {
+                    const ml = totalPieces * spec.baseUnitVal;
+                    $disp.text(formatTotalMeasure('volume', ml));
+                    $sub.text(`${parseFloat(totalPieces.toFixed(2))} pcs × ${spec.rawLabel}`);
+                    return { grams: 0, ml };
+                }
+                if (spec.kind === 'text' && spec.rawLabel) {
+                    $disp.text(spec.rawLabel);
+                    $sub.text(totalPieces > 0 ? `${parseFloat(totalPieces.toFixed(2))} pcs` : '');
+                    return { grams: 0, ml: 0 };
+                }
+
+                $disp.text('—');
+                $sub.text(totalPieces > 0 && ppb > 1 && isCarton ? `${parseFloat(totalPieces.toFixed(2))} pcs` : '');
+                return { grams: 0, ml: 0 };
+            }
+
             function recalcRow($row, source = null) {
                 const qtyStr = $row.find('.main-qty-input').val() || '0';
                 const qty = parseFloat(qtyStr) || 0;
@@ -2546,6 +2655,7 @@
                 $row.find('.item-excl-gst-amt').val(valAfterDisc.toFixed(2));
                 $row.find('.item-wht-amt').val(rowWhtAmt.toFixed(2));
                 $row.find('.row-total').val(lineTotal.toFixed(2));
+                updateRowSizeDisplay($row);
             }
 
             function recalcAll() {
@@ -2559,9 +2669,14 @@
                 let totalGstAmount = 0;
                 let totalItemWht = 0;
                 let totalQty = 0;
+                let totalGrams = 0;
+                let totalMl = 0;
                 let rowCount = 0;
 
                 $('#purchaseTableBody tr').each(function() {
+                    const sizeStats = updateRowSizeDisplay($(this));
+                    totalGrams += sizeStats.grams;
+                    totalMl += sizeStats.ml;
                     const rowTotal = parseFloat($(this).find('.row-total').val()) || 0;
                     const rowTradeVal = parseFloat($(this).find('.item-trade-value').val()) || 0;
                     const rowRetailVal = parseFloat($(this).find('.item-retail-value').val()) || 0;
@@ -2588,6 +2703,10 @@
 
                 $('#footItemCount').text(rowCount);
                 $('#footQtyTotal').text(totalQty);
+                const sizeParts = [];
+                if (totalGrams > 0) sizeParts.push(formatTotalMeasure('weight', totalGrams));
+                if (totalMl > 0) sizeParts.push(formatTotalMeasure('volume', totalMl));
+                $('#footSizeTotal').text(sizeParts.length ? sizeParts.join(' | ') : '—');
                 $('#totalAmount').text(subtotal.toFixed(2));
                 $('#tSub').text(totalTradeVal.toFixed(2));
                 $('#subtotalInput').val(subtotal.toFixed(2));
