@@ -231,125 +231,169 @@ class HomeController extends Controller
             $recentSales = collect();
 
             if ($user->can('sales.view')) {
+                $excludedSaleStatuses = ['cancelled', 'quotation', 'booked', 'draft'];
+                $calcPeriodSaleReturns = function ($start = null, $end = null) use ($user, $currentBranchId, $isSuperAdmin) {
+                    if (!$user->can('sales.returns.view')) {
+                        return 0.0;
+                    }
+                    $q = DB::table('sale_returns')
+                        ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id');
+                    if ($currentBranchId !== null) {
+                        $q->where('sales.branch_id', $currentBranchId);
+                    } elseif (!$isSuperAdmin) {
+                        $q->whereRaw('1 = 0');
+                    }
+                    if ($start !== null && $end !== null) {
+                        $q->whereBetween('sale_returns.created_at', [$start, $end]);
+                    }
+                    return (float) $q->sum('sale_returns.net_amount');
+                };
+
                 $salesQuery = $scopeBranch(DB::table('sales'))
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked']);
+                    ->whereNotIn('sale_status', $excludedSaleStatuses);
                 if ($filterPeriod !== 'all') {
                     $salesQuery->whereBetween('created_at', [$startDtStr, $endDtStr]);
                 }
                 $salesRaw = (float) $salesQuery->sum('total_net');
 
-                $salesPrevPeriod = (float) $scopeBranch(DB::table('sales'))
+                $salesPrevRaw = (float) $scopeBranch(DB::table('sales'))
                     ->whereBetween('created_at', [$prevStartDtStr, $prevEndDtStr])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                    ->whereNotIn('sale_status', $excludedSaleStatuses)
                     ->sum('total_net');
 
-                $salesToday = (float) $scopeBranch(DB::table('sales'))
+                $salesTodayRaw = (float) $scopeBranch(DB::table('sales'))
                     ->whereDate('created_at', $today)
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                    ->whereNotIn('sale_status', $excludedSaleStatuses)
                     ->sum('total_net');
 
-                $salesThisWeek = (float) $scopeBranch(DB::table('sales'))
+                $salesWeekRaw = (float) $scopeBranch(DB::table('sales'))
                     ->whereBetween('created_at', [$today->copy()->startOfWeek(), $today->copy()->endOfWeek()])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                    ->whereNotIn('sale_status', $excludedSaleStatuses)
                     ->sum('total_net');
 
-                $salesThisMonth = (float) $scopeBranch(DB::table('sales'))
+                $salesMonthRaw = (float) $scopeBranch(DB::table('sales'))
                     ->whereBetween('created_at', [$today->copy()->startOfMonth(), $today->copy()->endOfMonth()])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                    ->whereNotIn('sale_status', $excludedSaleStatuses)
                     ->sum('total_net');
 
-                // Cash vs Credit Sales
+                $salesLifetimeRaw = (float) $scopeBranch(DB::table('sales'))
+                    ->whereNotIn('sale_status', $excludedSaleStatuses)
+                    ->sum('total_net');
+
+                // Cash vs Credit Sales (Gross completed sales before returns)
                 $salesCashQuery = $scopeBranch(DB::table('sales'))
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked']);
+                    ->whereNotIn('sale_status', $excludedSaleStatuses);
                 if ($filterPeriod !== 'all') {
                     $salesCashQuery->whereBetween('created_at', [$startDtStr, $endDtStr]);
                 }
                 $salesCashPeriod = (float) $salesCashQuery->sum('cash');
-                $salesCreditPeriod = max(0, $salesRaw - $salesCashPeriod);
 
-                if ($user->can('sales.returns.view')) {
-                    $srQuery = DB::table('sale_returns')
-                        ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id');
-                    if ($currentBranchId !== null) {
-                        $srQuery->where('sales.branch_id', $currentBranchId);
-                    } elseif (!$isSuperAdmin) {
-                        $srQuery->whereRaw('1 = 0');
-                    }
-                    if ($filterPeriod !== 'all') {
-                        $srQuery->whereBetween('sale_returns.created_at', [$startDtStr, $endDtStr]);
-                    }
-                    $salesReturnsPeriod = (float) $srQuery->sum('sale_returns.net_amount');
-
-                    $srPrevQuery = DB::table('sale_returns')
-                        ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id')
-                        ->whereBetween('sale_returns.created_at', [$prevStartDtStr, $prevEndDtStr]);
-                    if ($currentBranchId !== null) {
-                        $srPrevQuery->where('sales.branch_id', $currentBranchId);
-                    } elseif (!$isSuperAdmin) {
-                        $srPrevQuery->whereRaw('1 = 0');
-                    }
-                    $salesReturnsPrevPeriod = (float) $srPrevQuery->sum('sale_returns.net_amount');
-                }
+                $salesReturnsPeriod = $filterPeriod !== 'all'
+                    ? $calcPeriodSaleReturns($startDtStr, $endDtStr)
+                    : $calcPeriodSaleReturns();
+                $salesReturnsPrevPeriod = $calcPeriodSaleReturns($prevStartDtStr, $prevEndDtStr);
+                $salesReturnsToday = $calcPeriodSaleReturns($today->copy()->startOfDay()->format('Y-m-d H:i:s'), $today->copy()->endOfDay()->format('Y-m-d H:i:s'));
+                $salesReturnsWeek = $calcPeriodSaleReturns($today->copy()->startOfWeek()->format('Y-m-d H:i:s'), $today->copy()->endOfWeek()->format('Y-m-d H:i:s'));
+                $salesReturnsMonth = $calcPeriodSaleReturns($today->copy()->startOfMonth()->format('Y-m-d H:i:s'), $today->copy()->endOfMonth()->format('Y-m-d H:i:s'));
+                $salesReturnsLifetime = $calcPeriodSaleReturns();
 
                 $salesPeriod = max(0, $salesRaw - $salesReturnsPeriod);
+                $salesPrevPeriod = max(0, $salesPrevRaw - $salesReturnsPrevPeriod);
+                $salesToday = max(0, $salesTodayRaw - $salesReturnsToday);
+                $salesThisWeek = max(0, $salesWeekRaw - $salesReturnsWeek);
+                $salesThisMonth = max(0, $salesMonthRaw - $salesReturnsMonth);
+                $salesLifetime = max(0, $salesLifetimeRaw - $salesReturnsLifetime);
+                $salesCreditPeriod = max(0, $salesPeriod - $salesCashPeriod);
 
-                // Sales vs Purchase Comparative Trajectory (Last 7 Days)
+                $calcPeriodPurchaseReturns = function ($startOnly = null, $endOnly = null) use ($user, $currentBranchId, $isSuperAdmin) {
+                    if (!$user->can('purchase.returns.view')) {
+                        return 0.0;
+                    }
+                    $q = DB::table('purchase_returns')
+                        ->leftJoin('purchases', 'purchases.id', '=', 'purchase_returns.purchase_id');
+                    if ($currentBranchId !== null) {
+                        $q->where('purchases.branch_id', $currentBranchId);
+                    } elseif (!$isSuperAdmin) {
+                        $q->whereRaw('1 = 0');
+                    }
+                    if ($startOnly !== null && $endOnly !== null) {
+                        $q->whereBetween('purchase_returns.return_date', [$startOnly, $endOnly]);
+                    }
+                    return (float) $q->sum('purchase_returns.net_amount');
+                };
+
+                // Sales vs Purchase Comparative Trajectory (Last 7 Days, net of returns)
                 $dailyLabels = collect(range(6, 0))->map(fn($i) => Carbon::today()->subDays($i)->format('d M'));
-                $dailySalesData = collect(range(6, 0))->map(function ($i) use ($scopeBranch) {
-                    $date = Carbon::today()->subDays($i)->format('Y-m-d');
-                    return (float) $scopeBranch(DB::table('sales'))
+                $dailySalesData = collect(range(6, 0))->map(function ($i) use ($scopeBranch, $excludedSaleStatuses, $calcPeriodSaleReturns) {
+                    $d = Carbon::today()->subDays($i);
+                    $date = $d->format('Y-m-d');
+                    $gross = (float) $scopeBranch(DB::table('sales'))
                         ->whereDate('created_at', $date)
-                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                        ->whereNotIn('sale_status', $excludedSaleStatuses)
                         ->sum('total_net');
+                    $ret = $calcPeriodSaleReturns($d->copy()->startOfDay()->format('Y-m-d H:i:s'), $d->copy()->endOfDay()->format('Y-m-d H:i:s'));
+                    return max(0, $gross - $ret);
                 });
 
-                $dailyPurchasesData = collect(range(6, 0))->map(function ($i) use ($user, $scopeBranch) {
+                $dailyPurchasesData = collect(range(6, 0))->map(function ($i) use ($user, $scopeBranch, $calcPeriodPurchaseReturns) {
                     if (!$user->can('purchases.view')) return 0;
                     $date = Carbon::today()->subDays($i)->format('Y-m-d');
-                    return (float) $scopeBranch(DB::table('purchases'))
+                    $gross = (float) $scopeBranch(DB::table('purchases'))
                         ->whereNull('deleted_at')
                         ->whereDate('purchase_date', $date)
-                        ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
+                        ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                         ->sum('net_amount');
+                    $ret = $calcPeriodPurchaseReturns($date, $date);
+                    return max(0, $gross - $ret);
                 });
 
                 $weeklyLabels = ['3 Weeks Ago', '2 Weeks Ago', 'Last Week', 'This Week'];
-                $weeklySalesData = collect([3, 2, 1, 0])->map(function ($i) use ($scopeBranch) {
+                $weeklySalesData = collect([3, 2, 1, 0])->map(function ($i) use ($scopeBranch, $excludedSaleStatuses, $calcPeriodSaleReturns) {
                     $wStart = Carbon::now()->startOfWeek()->subWeeks($i);
                     $wEnd = $wStart->copy()->endOfWeek();
-                    return (float) $scopeBranch(DB::table('sales'))
+                    $gross = (float) $scopeBranch(DB::table('sales'))
                         ->whereBetween('created_at', [$wStart, $wEnd])
-                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                        ->whereNotIn('sale_status', $excludedSaleStatuses)
                         ->sum('total_net');
+                    $ret = $calcPeriodSaleReturns($wStart->format('Y-m-d H:i:s'), $wEnd->format('Y-m-d H:i:s'));
+                    return max(0, $gross - $ret);
                 });
-                $weeklyPurchData = collect([3, 2, 1, 0])->map(function ($i) use ($user, $scopeBranch) {
+                $weeklyPurchData = collect([3, 2, 1, 0])->map(function ($i) use ($user, $scopeBranch, $calcPeriodPurchaseReturns) {
                     if (!$user->can('purchases.view')) return 0;
                     $wStart = Carbon::now()->startOfWeek()->subWeeks($i);
                     $wEnd = $wStart->copy()->endOfWeek();
-                    return (float) $scopeBranch(DB::table('purchases'))
+                    $gross = (float) $scopeBranch(DB::table('purchases'))
                         ->whereNull('deleted_at')
                         ->whereBetween('purchase_date', [$wStart->format('Y-m-d'), $wEnd->format('Y-m-d')])
-                        ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
+                        ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                         ->sum('net_amount');
+                    $ret = $calcPeriodPurchaseReturns($wStart->format('Y-m-d'), $wEnd->format('Y-m-d'));
+                    return max(0, $gross - $ret);
                 });
 
                 $months = range(1, 12);
                 $monthLabels = collect($months)->map(fn($m) => Carbon::create()->month($m)->format('M'));
-                $monthlySalesData = collect($months)->map(function ($m) use ($scopeBranch) {
-                    return (float) $scopeBranch(DB::table('sales'))
-                        ->whereMonth('created_at', $m)
-                        ->whereYear('created_at', Carbon::now()->year)
-                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                $monthlySalesData = collect($months)->map(function ($m) use ($scopeBranch, $excludedSaleStatuses, $calcPeriodSaleReturns) {
+                    $mStart = Carbon::create(Carbon::now()->year, $m, 1)->startOfMonth();
+                    $mEnd = $mStart->copy()->endOfMonth();
+                    $gross = (float) $scopeBranch(DB::table('sales'))
+                        ->whereBetween('created_at', [$mStart, $mEnd])
+                        ->whereNotIn('sale_status', $excludedSaleStatuses)
                         ->sum('total_net');
+                    $ret = $calcPeriodSaleReturns($mStart->format('Y-m-d H:i:s'), $mEnd->format('Y-m-d H:i:s'));
+                    return max(0, $gross - $ret);
                 });
-                $monthlyPurchData = collect($months)->map(function ($m) use ($user, $scopeBranch) {
+                $monthlyPurchData = collect($months)->map(function ($m) use ($user, $scopeBranch, $calcPeriodPurchaseReturns) {
                     if (!$user->can('purchases.view')) return 0;
-                    return (float) $scopeBranch(DB::table('purchases'))
+                    $mStart = Carbon::create(Carbon::now()->year, $m, 1)->startOfMonth();
+                    $mEnd = $mStart->copy()->endOfMonth();
+                    $gross = (float) $scopeBranch(DB::table('purchases'))
                         ->whereNull('deleted_at')
-                        ->whereMonth('purchase_date', $m)
-                        ->whereYear('purchase_date', Carbon::now()->year)
-                        ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
+                        ->whereBetween('purchase_date', [$mStart->format('Y-m-d'), $mEnd->format('Y-m-d')])
+                        ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                         ->sum('net_amount');
+                    $ret = $calcPeriodPurchaseReturns($mStart->format('Y-m-d'), $mEnd->format('Y-m-d'));
+                    return max(0, $gross - $ret);
                 });
 
                 $salesChartStats = [
@@ -376,7 +420,7 @@ class HomeController extends Controller
                     ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
                     ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
                     ->whereBetween('sales.created_at', [$startDtStr, $endDtStr])
-                    ->whereNotIn('sales.sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sales.sale_status', ['cancelled', 'returned', 'quotation', 'booked', 'draft'])
                     ->when($currentBranchId, fn($q) => $q->where('sales.branch_id', $currentBranchId))
                     ->select(DB::raw('COALESCE(categories.name, "General") as category_name'), DB::raw('SUM(sale_items.total) as total_amount'))
                     ->groupBy('category_name')
@@ -388,7 +432,7 @@ class HomeController extends Controller
                 $topProducts = DB::table('sale_items')
                     ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                     ->whereBetween('sales.created_at', [$startDtStr, $endDtStr])
-                    ->whereNotIn('sales.sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sales.sale_status', ['cancelled', 'returned', 'quotation', 'booked', 'draft'])
                     ->when($currentBranchId, fn($q) => $q->where('sales.branch_id', $currentBranchId))
                     ->select(
                         DB::raw('COALESCE(sale_items.product_name, "Item") as product_name'),
@@ -404,7 +448,7 @@ class HomeController extends Controller
                 $topCustomers = DB::table('sales')
                     ->join('customers', 'sales.customer_id', '=', 'customers.id')
                     ->whereBetween('sales.created_at', [$startDtStr, $endDtStr])
-                    ->whereNotIn('sales.sale_status', ['cancelled', 'returned'])
+                    ->whereNotIn('sales.sale_status', ['cancelled', 'returned', 'quotation', 'booked', 'draft'])
                     ->when($currentBranchId, fn($q) => $q->where('sales.branch_id', $currentBranchId))
                     ->select(
                         'customers.id',
@@ -435,7 +479,7 @@ class HomeController extends Controller
             $purchasesReturnsPeriod = 0;
             $purchasesReturnsPrevPeriod = 0;
             $purchasesLifetime = 0;
-            $salesLifetime = 0;
+            $salesLifetime = $salesLifetime ?? 0;
             $recentPurchases = collect();
             $topSuppliers = collect();
 
@@ -496,14 +540,19 @@ class HomeController extends Controller
                 // Net purchases matching PurchaseController logic
                 $purchasesPeriod = max(0, $purchasesRaw - $purchasesReturnsPeriod);
 
-                // Lifetime totals for reference
-                $purchasesLifetime = (float) $scopeBranch(DB::table('purchases'))
+                // Lifetime totals for reference (net of returns)
+                $purchasesLifetimeRaw = (float) $scopeBranch(DB::table('purchases'))
                     ->whereNull('deleted_at')
                     ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
-                $salesLifetime = (float) $scopeBranch(DB::table('sales'))
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
-                    ->sum('total_net');
+                $prLifetimeQ = DB::table('purchase_returns')
+                    ->leftJoin('purchases', 'purchases.id', '=', 'purchase_returns.purchase_id');
+                if ($currentBranchId !== null) {
+                    $prLifetimeQ->where('purchases.branch_id', $currentBranchId);
+                } elseif (!$isSuperAdmin) {
+                    $prLifetimeQ->whereRaw('1 = 0');
+                }
+                $purchasesLifetime = max(0, $purchasesLifetimeRaw - (float) $prLifetimeQ->sum('purchase_returns.net_amount'));
 
                 // Top Suppliers by Purchases
                 $topSuppliersQuery = DB::table('purchases')
@@ -610,7 +659,7 @@ class HomeController extends Controller
                         ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                         ->leftJoin('products', 'products.id', '=', 'sale_items.product_id')
                         ->whereBetween('sales.created_at', [$startStr, $endStr])
-                        ->whereNotIn('sales.sale_status', ['cancelled', 'returned'])
+                        ->whereNotIn('sales.sale_status', ['cancelled', 'returned', 'quotation', 'booked', 'draft'])
                         ->when($currentBranchId, fn($q) => $q->where('sales.branch_id', $currentBranchId))
                         ->select(
                             'sale_items.price',
@@ -671,63 +720,62 @@ class HomeController extends Controller
                 $netProfitPrevPeriod = $grossProfitPrevPeriod - $expensesPrevPeriod;
             }
 
-            // 5. RECEIVABLES & PAYABLES
+            // 5. RECEIVABLES & PAYABLES (Synced directly with BalanceService / JournalEntry Ledgers)
+            $balanceService = app(\App\Services\BalanceService::class);
             $totalReceivables = null;
             if ($user->can('recovery.report.view') || $user->can('customer.ledger.view') || $user->can('customers.view')) {
+                $custQuery = Customer::query();
                 if ($currentBranchId !== null) {
-                    // Branch-scoped receivables: strictly from this branch's sales
-                    $totalReceivables = (float) DB::table('sales')
-                        ->where('branch_id', $currentBranchId)
-                        ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
-                        ->selectRaw('COALESCE(SUM(GREATEST(total_net - COALESCE(cash, 0), 0)), 0) as due')
-                        ->value('due');
-                } else {
-                    $customerIds = DB::table('customers')->pluck('id');
-                    $totalReceivables = 0;
-                    foreach ($customerIds as $cid) {
-                        $latest = DB::table('customer_ledgers')->where('customer_id', $cid)->latest('id')->first();
-                        if ($latest) {
-                            $totalReceivables += (float)$latest->closing_balance;
-                        } else {
-                            $c = DB::table('customers')->where('id', $cid)->first();
-                            $totalReceivables += (float)($c->opening_balance ?? 0);
+                    $custQuery->where('branch_id', $currentBranchId);
+                } elseif (!$isSuperAdmin) {
+                    $custQuery->whereRaw('1 = 0');
+                }
+                $customersWithOpening = (clone $custQuery)->where('opening_balance', '>', 0)->get();
+                foreach ($customersWithOpening as $cObj) {
+                    $balanceService->ensureCustomerOpeningBalance($cObj);
+                }
+                $custIds = (clone $custQuery)->pluck('id');
+                $totalReceivables = 0.0;
+                if ($custIds->isNotEmpty()) {
+                    $custBalances = \App\Models\JournalEntry::where('party_type', Customer::class)
+                        ->whereIn('party_id', $custIds)
+                        ->select('party_id', DB::raw('COALESCE(SUM(debit) - SUM(credit), 0) as bal'))
+                        ->groupBy('party_id')
+                        ->pluck('bal');
+                    foreach ($custBalances as $bal) {
+                        if ((float) $bal > 0) {
+                            $totalReceivables += (float) $bal;
                         }
-                    }
-                    if ($totalReceivables <= 0) {
-                        $totalReceivables = (float) DB::table('sales')
-                            ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
-                            ->selectRaw('COALESCE(SUM(total_net - COALESCE(cash, 0)), 0) as due')
-                            ->value('due');
                     }
                 }
             }
 
             $totalPayables = null;
             if ($user->can('payable.report.view') || $user->can('vendor.ledger.view') || $user->can('vendors.view')) {
+                $vendQuery = Vendor::query();
                 if ($currentBranchId !== null) {
-                    // Branch-scoped payables: strictly from this branch's purchases
-                    $totalPayables = (float) DB::table('purchases')
-                        ->where('branch_id', $currentBranchId)
-                        ->whereNull('deleted_at')
-                        ->whereNotIn('status_purchase', ['cancelled', 'draft'])
-                        ->sum('due_amount');
-                } else {
-                    $vendorIds = DB::table('vendors')->pluck('id');
-                    $totalPayables = 0;
-                    foreach ($vendorIds as $vid) {
-                        $latest = DB::table('vendor_ledgers')->where('vendor_id', $vid)->latest('id')->first();
-                        if ($latest) {
-                            $totalPayables += (float)$latest->closing_balance;
-                        } else {
-                            $v = DB::table('vendors')->where('id', $vid)->first();
-                            $totalPayables += (float)($v->opening_balance ?? 0);
+                    $vendQuery->where('branch_id', $currentBranchId);
+                } elseif (!$isSuperAdmin) {
+                    $vendQuery->whereRaw('1 = 0');
+                }
+                $vendorsWithOpening = (clone $vendQuery)->where('opening_balance', '>', 0)->get();
+                foreach ($vendorsWithOpening as $vObj) {
+                    $balanceService->ensureVendorOpeningBalance($vObj);
+                }
+                $vendIds = (clone $vendQuery)->pluck('id');
+                $totalPayables = 0.0;
+                if ($vendIds->isNotEmpty()) {
+                    $apId = $balanceService->getAccountsPayableId();
+                    $vendBalances = \App\Models\JournalEntry::where('party_type', Vendor::class)
+                        ->whereIn('party_id', $vendIds)
+                        ->where('account_id', $apId)
+                        ->select('party_id', DB::raw('COALESCE(SUM(credit) - SUM(debit), 0) as bal'))
+                        ->groupBy('party_id')
+                        ->pluck('bal');
+                    foreach ($vendBalances as $bal) {
+                        if ((float) $bal > 0) {
+                            $totalPayables += (float) $bal;
                         }
-                    }
-                    if ($totalPayables <= 0) {
-                        $totalPayables = (float) DB::table('purchases')
-                            ->whereNull('deleted_at')
-                            ->whereNotIn('status_purchase', ['cancelled', 'draft'])
-                            ->sum('due_amount');
                     }
                 }
             }
@@ -745,7 +793,7 @@ class HomeController extends Controller
                         $q->where('title', 'like', '%cash%')
                           ->orWhereHas('head', fn($h) => $h->where('name', 'Cash'));
                     })->get();
-                $totalCashBalance = (float) $cashAccounts->sum('current_balance');
+                $totalCashBalance = (float) $cashAccounts->sum(fn($acc) => $balanceService->getAccountBalance((int) $acc->id));
 
                 $bankAccounts = Account::where('status', 1)
                     ->where(function($q) {
@@ -753,7 +801,7 @@ class HomeController extends Controller
                           ->orWhere('title', 'like', '%cheque%')
                           ->orWhereHas('head', fn($h) => $h->whereIn('name', ['Bank', 'Cheque']));
                     })->get();
-                $totalBankBalance = (float) $bankAccounts->sum('current_balance');
+                $totalBankBalance = (float) $bankAccounts->sum(fn($acc) => $balanceService->getAccountBalance((int) $acc->id));
                 $totalCashAndBankBalance = $totalCashBalance + $totalBankBalance;
             }
 
@@ -1110,18 +1158,30 @@ class HomeController extends Controller
             $totEnterpriseSales = 0;
             $branchesToSummarize = $isSuperAdmin ? $allBranches : ($currentBranchId ? $allBranches->where('id', $currentBranchId) : collect());
             foreach ($branchesToSummarize as $b) {
-                $bSales = (float) DB::table('sales')
+                $bSalesGross = (float) DB::table('sales')
                     ->where('branch_id', $b->id)
                     ->whereBetween('created_at', [$startDtStr, $endDtStr])
-                    ->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked'])
+                    ->whereNotIn('sale_status', ['cancelled', 'quotation', 'booked', 'draft'])
                     ->sum('total_net');
+                $bSalesRet = (float) DB::table('sale_returns')
+                    ->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id')
+                    ->where('sales.branch_id', $b->id)
+                    ->whereBetween('sale_returns.created_at', [$startDtStr, $endDtStr])
+                    ->sum('sale_returns.net_amount');
+                $bSales = max(0, $bSalesGross - $bSalesRet);
 
-                $bPurchases = (float) DB::table('purchases')
+                $bPurchasesGross = (float) DB::table('purchases')
                     ->where('branch_id', $b->id)
                     ->whereNull('deleted_at')
                     ->whereBetween('purchase_date', [$startDateOnly, $endDateOnly])
-                    ->whereIn('status_purchase', ['approved', 'posted', 'Partial'])
+                    ->whereNotIn('status_purchase', ['cancelled', 'draft'])
                     ->sum('net_amount');
+                $bPurchasesRet = (float) DB::table('purchase_returns')
+                    ->leftJoin('purchases', 'purchases.id', '=', 'purchase_returns.purchase_id')
+                    ->where('purchases.branch_id', $b->id)
+                    ->whereBetween('purchase_returns.return_date', [$startDateOnly, $endDateOnly])
+                    ->sum('purchase_returns.net_amount');
+                $bPurchases = max(0, $bPurchasesGross - $bPurchasesRet);
 
                 $bWarehousesCount = DB::table('warehouses')->where('branch_id', $b->id)->count();
 
@@ -1462,27 +1522,33 @@ class HomeController extends Controller
             : ($branchId && $branchId !== 'all' ? (int) $branchId : null);
 
         $today = Carbon::today();
-        $salesQuery = DB::table('sales')->whereDate('created_at', $today)->whereNotIn('sale_status', ['cancelled', 'returned', 'quotation', 'booked']);
-        $purchasesQuery = DB::table('purchases')->whereNull('deleted_at')->whereDate('purchase_date', $today)->whereIn('status_purchase', ['approved', 'posted', 'Partial']);
+        $salesQuery = DB::table('sales')->whereDate('created_at', $today)->whereNotIn('sale_status', ['cancelled', 'quotation', 'booked', 'draft']);
+        $purchasesQuery = DB::table('purchases')->whereNull('deleted_at')->whereDate('purchase_date', $today)->whereNotIn('status_purchase', ['cancelled', 'draft']);
+        $saleRetTodayQ = DB::table('sale_returns')->leftJoin('sales', 'sales.id', '=', 'sale_returns.sale_id')->whereDate('sale_returns.created_at', $today);
+        $purchRetTodayQ = DB::table('purchase_returns')->leftJoin('purchases', 'purchases.id', '=', 'purchase_returns.purchase_id')->whereDate('purchase_returns.return_date', $today);
         $expensesQuery = DB::table('expense_vouchers')->whereDate('entry_date', $today);
         $hasExpBranch = \Illuminate\Support\Facades\Schema::hasColumn('expense_vouchers', 'branch_id');
 
         if ($effectiveBranchId) {
             $salesQuery->where('branch_id', $effectiveBranchId);
             $purchasesQuery->where('branch_id', $effectiveBranchId);
+            $saleRetTodayQ->where('sales.branch_id', $effectiveBranchId);
+            $purchRetTodayQ->where('purchases.branch_id', $effectiveBranchId);
             if ($hasExpBranch) {
                 $expensesQuery->where('branch_id', $effectiveBranchId);
             }
         } elseif (!$isSuperAdmin) {
             $salesQuery->whereRaw('1 = 0');
             $purchasesQuery->whereRaw('1 = 0');
+            $saleRetTodayQ->whereRaw('1 = 0');
+            $purchRetTodayQ->whereRaw('1 = 0');
             if ($hasExpBranch) {
                 $expensesQuery->whereRaw('1 = 0');
             }
         }
 
-        $salesToday = (float) $salesQuery->sum('total_net');
-        $purchasesToday = (float) $purchasesQuery->sum('net_amount');
+        $salesToday = max(0, (float) $salesQuery->sum('total_net') - (float) $saleRetTodayQ->sum('sale_returns.net_amount'));
+        $purchasesToday = max(0, (float) $purchasesQuery->sum('net_amount') - (float) $purchRetTodayQ->sum('purchase_returns.net_amount'));
         $expensesToday = (float) $expensesQuery->sum('total_amount');
 
         return response()->json([

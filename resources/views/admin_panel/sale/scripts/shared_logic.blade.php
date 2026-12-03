@@ -2607,6 +2607,22 @@
         // Buttons: Sale (Post)
         $('#btnPosted, #btnHeaderPosted').off('click').on('click', function() {
             $('#action').val('sale');
+            let curSaleInv = ($('#inputInvoiceNo').val() || '').toUpperCase();
+            if (curSaleInv.startsWith('QUOT-')) {
+                $.ajax({
+                    url: "{{ route('invoice_series.generate_no') }}",
+                    type: "GET",
+                    async: false,
+                    success: function(res) {
+                        if (res.invoice_no) {
+                            $('#inputInvoiceNo').val(res.invoice_no);
+                            if (typeof window.switchInvoicePrefix === 'function') {
+                                window.switchInvoicePrefix(res.invoice_no.split('-')[0] || 'INV');
+                            }
+                        }
+                    }
+                });
+            }
             cleanupEmptyRows();
             updateGrandTotals();
             refreshPostedState();

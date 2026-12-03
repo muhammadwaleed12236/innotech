@@ -1336,6 +1336,7 @@ class SaleController extends Controller
 
             // 2. Prepare Header Data
             $isNew = ! $sale->exists;
+            $originalStatus = $sale->exists ? $sale->sale_status : null;
             // Auto-assign branch_id
             if ($isNew) {
                 $authUser = auth()->user();
@@ -1385,9 +1386,12 @@ class SaleController extends Controller
                 // Check if user provided manual invoice number or selected series
                 $invInput = $request->input('Invoice_no') ?: $request->input('invoice_no');
                 if ($request->action === 'quotation' || $status === 'quotation') {
-                    if (empty($invInput) || \Illuminate\Support\Str::startsWith(strtoupper(trim($invInput)), 'INV-')) {
+                    if (empty($invInput) || !\Illuminate\Support\Str::startsWith(strtoupper(trim((string) $invInput)), 'QUOT-')) {
                         $invInput = \App\Models\InvoiceSeries::generateNextNo('QUOT');
                     }
+                } elseif (!empty($invInput) && \Illuminate\Support\Str::startsWith(strtoupper(trim((string) $invInput)), 'QUOT-')) {
+                    // Never allow a Sale / Booking invoice to carry a QUOT- number
+                    $invInput = Sale::generateInvoiceNo();
                 }
                 if (!empty($invInput)) {
                     $manualInvoice = trim($invInput);
@@ -1405,6 +1409,19 @@ class SaleController extends Controller
                     // Auto-generate unique invoice number
                     $sale->invoice_no = ($status === 'quotation') ? \App\Models\InvoiceSeries::generateNextNo('QUOT') : Sale::generateInvoiceNo();
                 }
+            } elseif ($status !== 'quotation' && ($originalStatus === 'quotation' || \Illuminate\Support\Str::startsWith(strtoupper(trim((string) $sale->invoice_no)), 'QUOT-'))) {
+                // Converting an existing Quotation (or QUOT-numbered record) into a Sale / Booking
+                $oldInvoiceNo = $sale->invoice_no;
+                $newSaleInvoiceNo = Sale::generateInvoiceNo();
+                $sale->invoice_no = $newSaleInvoiceNo;
+                if (!empty($oldInvoiceNo)) {
+                    $quotationRef = "Quotation #{$oldInvoiceNo}";
+                    if (stripos((string) $sale->reference, $quotationRef) === false) {
+                        $sale->reference = !empty($sale->reference) ? ($sale->reference . " | {$quotationRef}") : $quotationRef;
+                    }
+                }
+            } elseif ($status === 'quotation' && !\Illuminate\Support\Str::startsWith(strtoupper(trim((string) $sale->invoice_no)), 'QUOT-')) {
+                $sale->invoice_no = \App\Models\InvoiceSeries::generateNextNo('QUOT');
             }
 
             // We will calculate totals from verified items
