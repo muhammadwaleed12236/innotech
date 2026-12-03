@@ -506,6 +506,96 @@
     $totNetWeight = 0;
     $totGrossWeight = 0;
 
+    $parseWeightGrams = function (?string $sizeStr): float {
+        $raw = strtolower(trim((string) $sizeStr));
+        if ($raw === '' || $raw === '-') {
+            return 0.0;
+        }
+        if (preg_match('/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilogram|kilograms|gm|gms|grm|grms|g|gram|grams|mg|milligram|milligrams|ton|tons|tonne|tonnes|t)$/i', $raw, $m)) {
+            $num = (float) $m[1];
+            $u = strtolower($m[2]);
+            if ($num <= 0) return 0.0;
+            if (in_array($u, ['kg', 'kgs', 'kilogram', 'kilograms'], true)) return $num * 1000.0;
+            if (in_array($u, ['ton', 'tons', 'tonne', 'tonnes', 't'], true)) return $num * 1000000.0;
+            if (in_array($u, ['mg', 'milligram', 'milligrams'], true)) return $num / 1000.0;
+            return $num;
+        }
+        return 0.0;
+    };
+
+    $resolveItemNetWeightKg = function ($it, float $tPieces) use ($parseWeightGrams): float {
+        $rawU = strtolower(trim($it->unit ?? ''));
+        if (in_array($rawU, ['kg', 'kgs', 'kilogram', 'kilograms'], true)) {
+            return max(0.0, (float) $it->qty);
+        }
+        if (in_array($rawU, ['gm', 'gms', 'grm', 'grms', 'g', 'gram', 'grams'], true)) {
+            return max(0.0, ((float) $it->qty) / 1000.0);
+        }
+
+        $vSize = '';
+        $vWpp = 0.0;
+        $vName = '';
+        $rawColor = $it->color ?? null;
+        if (!empty($rawColor)) {
+            $decoded = null;
+            if (is_string($rawColor)) {
+                $b64 = base64_decode($rawColor, true);
+                if ($b64 !== false) {
+                    $decoded = json_decode($b64, true);
+                }
+                if (!is_array($decoded)) {
+                    $decoded = json_decode($rawColor, true);
+                }
+            } elseif (is_array($rawColor)) {
+                $decoded = $rawColor;
+            }
+            if (is_array($decoded)) {
+                $vSize = trim((string)($decoded['size'] ?? ''));
+                $vWpp = (float)($decoded['weight_per_piece'] ?? 0);
+                $vName = trim((string)($decoded['name'] ?? ($decoded['variant_name'] ?? '')));
+            }
+        }
+
+        if (($vSize === '' || $vSize === '-' || $vWpp <= 0) && !empty($it->product->color)) {
+            $prodVars = json_decode($it->product->color, true);
+            if (is_array($prodVars)) {
+                $matchedVar = null;
+                if ($vName !== '') {
+                    foreach ($prodVars as $pv) {
+                        if (is_array($pv) && strcasecmp(trim((string)($pv['name'] ?? '')), $vName) === 0) {
+                            $matchedVar = $pv;
+                            break;
+                        }
+                    }
+                }
+                if (!$matchedVar) {
+                    $matchedVar = collect($prodVars)->firstWhere('is_base_variant', 1) ?? ($prodVars[0] ?? null);
+                }
+                if (is_array($matchedVar)) {
+                    if ($vSize === '' || $vSize === '-') {
+                        $vSize = trim((string)($matchedVar['size'] ?? ''));
+                    }
+                    if ($vWpp <= 0 && !empty($matchedVar['weight_per_piece'])) {
+                        $vWpp = (float)$matchedVar['weight_per_piece'];
+                    }
+                }
+            }
+        }
+
+        $sizeGrams = !in_array($it->size_mode ?? ($it->product->size_mode ?? ''), ['by_kg', 'by_gm', 'by_ton'], true)
+            ? $parseWeightGrams($vSize)
+            : 0.0;
+
+        $wPerPiece = $sizeGrams > 0
+            ? $sizeGrams
+            : ($vWpp > 0 ? $vWpp : (float)($it->product->weight_per_piece ?? 0));
+
+        if ($wPerPiece <= 0 || $tPieces <= 0) {
+            return 0.0;
+        }
+        return ($tPieces * $wPerPiece) / 1000.0;
+    };
+
     foreach ($purchase->items as $it) {
         $ppb = (float)($it->pieces_per_box > 0 ? $it->pieces_per_box : ($it->product->pieces_per_box ?? 1));
         if ($ppb <= 0) $ppb = 1;
@@ -549,17 +639,9 @@
         $totStTrade += $sTt;
         $totLineTotal += $lTot;
 
-        $wPerPiece = (float)($it->product->weight_per_piece ?? 0);
-        if ($wPerPiece > 0) {
-            $netW = ($tPieces * $wPerPiece) / 1000;
-            $totNetWeight += $netW;
-            $totGrossWeight += ($netW * 1.05);
-        }
-    }
-
-    if ($totNetWeight <= 0) {
-        $totNetWeight = $totQty * 0.2;
-        $totGrossWeight = $totNetWeight * 1.95;
+        $netW = $resolveItemNetWeightKg($it, (float)$tPieces);
+        $totNetWeight += $netW;
+        $totGrossWeight += $netW;
     }
 
     $wordsAmount = purchaseNumberToWords($purchase->net_amount);
@@ -729,19 +811,20 @@
             <table class="fbr-items-table">
                 <thead>
                     <tr>
-                        <th style="width: 20%; text-align: left;">Item Description</th>
+                        <th style="width: 16%; text-align: left;">Item Description</th>
                         <th style="width: 6%; text-align: center;">HS Code</th>
                         <th style="width: 4.5%; text-align: center;">Qty.</th>
                         <th style="width: 4.5%; text-align: center;">Del. Cart</th>
-                        <th style="width: 8.5%; text-align: center;">Retail Value Exc. All Taxes</th>
-                        <th style="width: 8.5%; text-align: center;">Trade Value Exc. All Taxes</th>
+                        <th style="width: 5.5%; text-align: center;">Net Wt.<br>(Kg)</th>
+                        <th style="width: 8%; text-align: center;">Retail Value Exc. All Taxes</th>
+                        <th style="width: 8%; text-align: center;">Trade Value Exc. All Taxes</th>
                         <th style="width: 5%; text-align: center;">Disc Rate (%)</th>
                         <th style="width: 7%; text-align: center;">Discount Value</th>
                         <th style="width: 8%; text-align: center;">Value After Discount</th>
                         <th style="width: 5%; text-align: center;">Sales Tax Rate (%)</th>
                         <th style="width: 7.5%; text-align: center;">Sales Tax on Retail Value</th>
                         <th style="width: 7.5%; text-align: center;">Sales Tax on Disct. Trade</th>
-                        <th style="width: 8%; text-align: center;">Total</th>
+                        <th style="width: 7.5%; text-align: center;">Total</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -817,11 +900,12 @@
                             $tVal = (float)($item->trade_value ?: ($item->price * (float)$item->qty));
                             $discAmt = (float)($item->item_discount ?? 0);
                             $discPct = $tVal > 0 ? ($discAmt / $tVal) * 100 : 0;
-                            $vAftDisc = (float)($item->value_after_discount ?: max(0, $tV - $discAmt));
+                            $vAftDisc = (float)($item->value_after_discount ?: max(0, $tVal - $discAmt));
                             $stRet = (float)($item->sales_tax_on_retail ?? 0);
                             $stTrd = (float)($item->sales_tax_on_trade ?? 0);
                             $lineTotal = (float)$item->line_total;
                             $gstPct = (float)($item->gst_percent ?: ($item->product->taxType->rate ?? 18));
+                            $rowNetWeightKg = $resolveItemNetWeightKg($item, (float)$totalPieces);
                         @endphp
                         <tr>
                             <td class="text-start">
@@ -830,6 +914,7 @@
                             <td class="text-center font-monospace">{{ $item->product->hs_code ?? '2007.9900' }}</td>
                             <td class="text-end font-monospace">{{ (int)$totalPieces }}</td>
                             <td class="text-end font-monospace">{{ number_format($numCartons, 2) }}</td>
+                            <td class="text-end font-monospace">{{ $rowNetWeightKg > 0 ? number_format($rowNetWeightKg, 3) : '—' }}</td>
                             <td class="text-end font-monospace">{{ number_format($rVal, 2) }}</td>
                             <td class="text-end font-monospace">{{ number_format($tVal, 2) }}</td>
                             <td class="text-end font-monospace">{{ number_format($discPct, 2) }} %</td>
@@ -848,6 +933,7 @@
                         <td></td>
                         <td class="text-end font-monospace fw-bold">{{ (int)$totQty }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totCartons, 2) }}</td>
+                        <td class="text-end font-monospace fw-bold">{{ number_format($totNetWeight, 3) }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totRetailVal, 2) }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totTradeVal, 2) }}</td>
                         <td></td>
@@ -863,6 +949,7 @@
                         <td></td>
                         <td class="text-end font-monospace fw-bold">{{ (int)$totQty }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totCartons, 2) }}</td>
+                        <td class="text-end font-monospace fw-bold">{{ number_format($totNetWeight, 3) }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totRetailVal, 2) }}</td>
                         <td class="text-end font-monospace fw-bold">{{ number_format($totTradeVal, 2) }}</td>
                         <td></td>
@@ -928,11 +1015,11 @@
                     </tr>
                     <tr>
                         <td>Net Weight</td>
-                        <td class="font-monospace">{{ number_format($totNetWeight, 3) }}</td>
+                        <td class="font-monospace">{{ number_format($totNetWeight, 3) }} KG</td>
                     </tr>
                     <tr>
                         <td>Gross Weight</td>
-                        <td class="font-monospace">{{ number_format($totGrossWeight, 3) }}</td>
+                        <td class="font-monospace">{{ number_format($totGrossWeight, 3) }} KG</td>
                     </tr>
                 </table>
             </div>
