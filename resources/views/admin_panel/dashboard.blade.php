@@ -1270,7 +1270,7 @@
                     <canvas id="chartBusinessDonut"></canvas>
                     <div class="pw-donut-center">
                         <div class="pw-donut-val">{{ $businessAnalytics['sales_ratio'] }}%</div>
-                        <div class="pw-donut-lbl">Sales Growth</div>
+                        <div class="pw-donut-lbl">Sales Share</div>
                     </div>
                 </div>
 
@@ -2028,23 +2028,6 @@
                     xAxes: [{
                         display: false,
                         gridLines: { display: false, drawBorder: false }
-                    }],
-                    yAxes: [{
-                        display: false,
-                        gridLines: { display: false, drawBorder: false }
-                    }],
-                    x: {
-                        display: false,
-                        grid: { display: false, drawBorder: false }
-                    },
-                    y: {
-                        display: false,
-                        grid: { display: false, drawBorder: false }
-                    }
-                }
-            }
-        });
-    }
                     }],
                     yAxes: [{
                         display: false,

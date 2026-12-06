@@ -67,7 +67,14 @@
                         </span>
                     @endif
                     @if($sale->returns && $sale->returns->count() > 0)
-                        <span class="badge badge-danger px-1 py-0" style="font-size: 0.65rem;">Partial Ret.</span>
+                        @php
+                            $retSum = (float) $sale->returns->sum('net_amount');
+                        @endphp
+                        @if($sale->sale_status === 'returned' || $sale->sale_status == 1 || $retSum >= ((float)$sale->total_net - 0.05))
+                            <span class="badge badge-danger px-1 py-0" style="font-size: 0.65rem;">Ret: Rs. {{ number_format($retSum, 0) }}</span>
+                        @else
+                            <span class="badge badge-warning text-dark px-1 py-0" style="font-size: 0.65rem;">Partial Ret. (-{{ number_format($retSum, 0) }})</span>
+                        @endif
                     @endif
                 </div>
             @endif

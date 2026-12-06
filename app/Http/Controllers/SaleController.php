@@ -124,10 +124,26 @@ class SaleController extends Controller
 
         $sales = $query->get();
 
+        $activeStatus = $request->input('status', 'all');
+        $isNonRevenueTab = in_array($activeStatus, ['draft', 'booked', 'quotation', 'returned'], true);
+        if ($isNonRevenueTab) {
+            $computedNetRevenue = (float) $sales->sum('total_net');
+        } else {
+            $completedSales = $sales->whereNotIn('sale_status', ['cancelled', 'draft', 'quotation', 'booked']);
+            $grossCompleted = (float) $completedSales->sum('total_net');
+            $linkedReturns = (float) $completedSales->sum(fn($s) => $s->returns ? (float) $s->returns->sum('net_amount') : 0.0);
+            $computedNetRevenue = max(0, $grossCompleted - $linkedReturns);
+        }
+
+        $computedDiscountTotal = (float) $sales->sum(function ($s) {
+            $inlineDisc = $s->items ? (float) $s->items->sum('discount_amount') : 0.0;
+            return (float) ($s->total_extradiscount ?? 0) + $inlineDisc;
+        });
+
         $stats = [
             'total_count' => $sales->count(),
-            'total_net' => (float) $sales->sum('total_net'),
-            'total_discount' => (float) $sales->sum('total_extradiscount'),
+            'total_net' => $computedNetRevenue,
+            'total_discount' => $computedDiscountTotal,
             'posted_count' => $sales->where('sale_status', 'posted')->count(),
             'draft_count' => $sales->where('sale_status', 'draft')->count(),
             'booked_count' => $sales->where('sale_status', 'booked')->count(),

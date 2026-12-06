@@ -710,6 +710,34 @@ class HomeController extends Controller
                         $totCost += ($purchPrice * $qty);
                     }
 
+                    // Adjust gross profit for partial returns on non-'returned' sales
+                    if (\Illuminate\Support\Facades\Schema::hasTable('sale_return_items')) {
+                        $partialReturns = DB::table('sale_return_items as sri')
+                            ->join('sale_returns as sr', 'sr.id', '=', 'sri.sale_return_id')
+                            ->join('sales', 'sales.id', '=', 'sr.sale_id')
+                            ->leftJoin('products', 'products.id', '=', 'sri.product_id')
+                            ->whereBetween('sr.created_at', [$startStr, $endStr])
+                            ->whereNotIn('sales.sale_status', ['cancelled', 'returned', 'quotation', 'booked', 'draft'])
+                            ->when($currentBranchId, fn($q) => $q->where('sales.branch_id', $currentBranchId))
+                            ->select(
+                                'sri.qty',
+                                'sri.total',
+                                'products.size_mode',
+                                'products.pieces_per_m2',
+                                'products.purchase_price_per_m2',
+                                'products.purchase_price_per_piece'
+                            )->get();
+                        foreach ($partialReturns as $pr) {
+                            $retRev = (float) ($pr->total ?? 0);
+                            $retQty = (float) ($pr->qty ?? 0);
+                            $retUnitCost = ($pr->size_mode === 'by_size')
+                                ? ((float)($pr->pieces_per_m2 ?? 0) * (float)($pr->purchase_price_per_m2 ?? 0))
+                                : (float)($pr->purchase_price_per_piece ?? 0);
+                            $totRev -= $retRev;
+                            $totCost -= ($retUnitCost * $retQty);
+                        }
+                    }
+
                     return $totRev - $totCost;
                 };
 
@@ -1301,8 +1329,8 @@ class HomeController extends Controller
             $totRev = $salesPeriod;
             $totExp = $expensesPeriod;
             $sumVol = $salesPeriod + $purchasesPeriod;
-            $salesRatio = $sumVol > 0 ? round(($salesPeriod / $sumVol) * 100) : ($salesPeriod > 0 ? 100 : 0);
-            $purchRatio = $sumVol > 0 ? (100 - $salesRatio) : ($purchasesPeriod > 0 ? 100 : 0);
+            $salesRatio = $sumVol > 0 ? round(($salesPeriod / $sumVol) * 100, 1) : ($salesPeriod > 0 ? 100 : 0);
+            $purchRatio = $sumVol > 0 ? round(100 - $salesRatio, 1) : ($purchasesPeriod > 0 ? 100 : 0);
             $businessAnalytics = [
                 'sales_ratio' => $salesRatio,
                 'purchases_ratio' => $purchRatio,

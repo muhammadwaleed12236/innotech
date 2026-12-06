@@ -2909,7 +2909,13 @@ class ReportingController extends Controller
 
     public function customer_ledger_report()
     {
-        $customers = DB::table('customers')->select('id', 'customer_name', 'zone', 'province', 'city', 'area')->get();
+        $user = auth()->user();
+        $custQ = DB::table('customers')->select('id', 'customer_name', 'zone', 'province', 'city', 'area');
+        if ($user && !$user->isSuperAdmin()) {
+            $effBranch = method_exists($user, 'getEffectiveBranchId') ? $user->getEffectiveBranchId() : ($user->branch_id ?? null);
+            $custQ->when($effBranch, fn($q) => $q->where('branch_id', $effBranch), fn($q) => $q->whereRaw('1 = 0'));
+        }
+        $customers = $custQ->orderBy('customer_name')->get();
         $zones = \App\Models\Zone::orderBy('zone')->get();
 
         return view('admin_panel.reporting.customer_ledger_report', compact('customers', 'zones'));
@@ -2923,6 +2929,10 @@ class ReportingController extends Controller
         $end = $request->end_date ?: date('Y-m-d');
 
         $balanceService = app(\App\Services\BalanceService::class);
+        $authUser = auth()->user();
+        $branchScopeId = ($authUser && !$authUser->isSuperAdmin())
+            ? (method_exists($authUser, 'getEffectiveBranchId') ? $authUser->getEffectiveBranchId() : ($authUser->branch_id ?? -1))
+            : null;
 
         // If "all" or empty, fetch for ALL customers
         if (!$customerId || $customerId === 'all') {
@@ -2938,6 +2948,11 @@ class ReportingController extends Controller
                 ->toArray();
 
             $allIds = array_unique(array_merge($customerIds, $obCustomerIds));
+
+            if ($branchScopeId !== null) {
+                $validBranchIds = \App\Models\Customer::where('branch_id', $branchScopeId)->pluck('id')->toArray();
+                $allIds = array_intersect($allIds, $validBranchIds);
+            }
 
             // Apply zone filter if provided
             if ($zoneId) {
@@ -2980,9 +2995,7 @@ class ReportingController extends Controller
                     }
 
                     $ref = '-';
-                    if (preg_match('/Invoice #(\S+)/', $desc, $matches)) {
-                        $ref = $matches[1];
-                    } elseif (preg_match('/Receipt #(\S+)/', $desc, $matches)) {
+                    if (preg_match('/(?:Invoice|Return|Receipt|Payment|Voucher|RV|PV|JV) #(\S+)/i', $desc, $matches)) {
                         $ref = $matches[1];
                     }
 
@@ -2996,12 +3009,19 @@ class ReportingController extends Controller
                     }
 
                     $invoiceUrl = null;
-                    if (($row['source_type'] ?? '') === \App\Models\Sale::class || ($row['source_type'] ?? '') === 'Sale' || ($row['source_type'] ?? '') === 'SaleInvoice') {
+                    if (($row['source_type'] ?? '') === \App\Models\SaleReturn::class || str_starts_with(strtoupper($ref), 'SR-')) {
+                        $srId = !empty($row['source_id']) && ($row['source_type'] ?? '') === \App\Models\SaleReturn::class
+                            ? $row['source_id']
+                            : \App\Models\SaleReturn::where('return_invoice', $ref)->value('id');
+                        if ($srId) {
+                            $invoiceUrl = route('sale.return.view', $srId);
+                        }
+                    } elseif (($row['source_type'] ?? '') === \App\Models\Sale::class || ($row['source_type'] ?? '') === 'Sale' || ($row['source_type'] ?? '') === 'SaleInvoice') {
                         if (!empty($row['source_id'])) {
                             $invoiceUrl = route('sales.invoice', $row['source_id']);
                         }
                     }
-                    if (!$invoiceUrl && $ref !== '-') {
+                    if (!$invoiceUrl && $ref !== '-' && !str_starts_with(strtoupper($ref), 'SR-')) {
                         $saleId = \App\Models\Sale::where('invoice_no', $ref)->orWhere('id', $ref)->value('id');
                         if ($saleId) {
                             $invoiceUrl = route('sales.invoice', $saleId);
@@ -3046,7 +3066,10 @@ class ReportingController extends Controller
         }
 
         // Single customer
-        $customer = DB::table('customers')->where('id', $customerId)->first();
+        $customer = DB::table('customers')
+            ->where('id', $customerId)
+            ->when($branchScopeId !== null, fn($q) => $q->where('branch_id', $branchScopeId))
+            ->first();
         if (!$customer) {
             return response()->json(['error' => 'Customer not found'], 400);
         }
@@ -3066,19 +3089,24 @@ class ReportingController extends Controller
             }
 
             $ref = '-';
-            if (preg_match('/Invoice #(\S+)/', $desc, $matches)) {
-                $ref = $matches[1];
-            } elseif (preg_match('/Receipt #(\S+)/', $desc, $matches)) {
+            if (preg_match('/(?:Invoice|Return|Receipt|Payment|Voucher|RV|PV|JV) #(\S+)/i', $desc, $matches)) {
                 $ref = $matches[1];
             }
 
             $invoiceUrl = null;
-            if (($row['source_type'] ?? '') === \App\Models\Sale::class || ($row['source_type'] ?? '') === 'Sale' || ($row['source_type'] ?? '') === 'SaleInvoice') {
+            if (($row['source_type'] ?? '') === \App\Models\SaleReturn::class || str_starts_with(strtoupper($ref), 'SR-')) {
+                $srId = !empty($row['source_id']) && ($row['source_type'] ?? '') === \App\Models\SaleReturn::class
+                    ? $row['source_id']
+                    : \App\Models\SaleReturn::where('return_invoice', $ref)->value('id');
+                if ($srId) {
+                    $invoiceUrl = route('sale.return.view', $srId);
+                }
+            } elseif (($row['source_type'] ?? '') === \App\Models\Sale::class || ($row['source_type'] ?? '') === 'Sale' || ($row['source_type'] ?? '') === 'SaleInvoice') {
                 if (!empty($row['source_id'])) {
                     $invoiceUrl = route('sales.invoice', $row['source_id']);
                 }
             }
-            if (!$invoiceUrl && $ref !== '-') {
+            if (!$invoiceUrl && $ref !== '-' && !str_starts_with(strtoupper($ref), 'SR-')) {
                 $saleId = \App\Models\Sale::where('invoice_no', $ref)->orWhere('id', $ref)->value('id');
                 if ($saleId) {
                     $invoiceUrl = route('sales.invoice', $saleId);

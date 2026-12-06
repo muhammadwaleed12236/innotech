@@ -123,18 +123,19 @@ class BalanceService
     }
 
     /**
-     * Get customer balance before a specific date
+     * Get customer balance before (or up to) a specific date
      */
-    public function getCustomerBalanceBeforeDate(int $customerId, string $date): float
+    public function getCustomerBalanceBeforeDate(int $customerId, string $date, bool $inclusive = true): float
     {
         $customer = Customer::find($customerId);
         if ($customer) {
             $this->ensureCustomerOpeningBalance($customer);
         }
 
+        $operator = $inclusive ? '<=' : '<';
         $journalBalance = JournalEntry::where('party_type', Customer::class)
             ->where('party_id', $customerId)
-            ->where('entry_date', '<=', $date)
+            ->where('entry_date', $operator, $date)
             ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as balance')
             ->value('balance') ?? 0;
 
@@ -157,8 +158,8 @@ class BalanceService
 
         $this->ensureCustomerOpeningBalance($customer);
 
-        // Get opening balance (balance before start date)
-        $openingBalance = $this->getCustomerBalanceBeforeDate($customerId, $startDate);
+        // Get opening balance strictly before start date so startDate entries aren't double counted
+        $openingBalance = $this->getCustomerBalanceBeforeDate($customerId, $startDate, false);
 
         // Get journal entries in range
         $entries = JournalEntry::where('party_type', Customer::class)
@@ -455,7 +456,7 @@ class BalanceService
 
         // Opening Balance calculation before start date
         // Customer opening (Positive = Receivable / Dr)
-        $custOpening = $customerId ? $this->getCustomerBalanceBeforeDate($customerId, $startDate) : 0;
+        $custOpening = $customerId ? $this->getCustomerBalanceBeforeDate($customerId, $startDate, false) : 0;
         // Vendor opening (Positive in getVendorBalance = Payable / Cr, so subtract to net)
         $vendOpening = $vendorId ? $this->getVendorBalanceBeforeDate($vendorId, $startDate) : 0;
         $netOpeningBalance = $custOpening - $vendOpening; // Net > 0 means Receivable (Dr)
