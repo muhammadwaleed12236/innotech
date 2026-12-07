@@ -1027,8 +1027,11 @@
             </tr>
             @endif
             @if((float)($purchase->wht_amount ?? 0) > 0)
+            @php
+                $whtAlreadyInRowTotals = abs(($totValAfterDisc + $totStRetail + $totStTrade + (float)$purchase->wht_amount) - $totLineTotal) < 1.0;
+            @endphp
             <tr>
-                <td class="sum-lbl-col">WHT @ {{ number_format((float)($purchase->wht_percent ?? 0), 2) }}% u/s 236G:</td>
+                <td class="sum-lbl-col">WHT @ {{ number_format((float)($purchase->wht_percent ?? 0), 2) }}% u/s 236G{{ $whtAlreadyInRowTotals ? ' (Incl. in Total)' : '' }}:</td>
                 <td class="sum-val-col font-monospace">{{ number_format((float)$purchase->wht_amount, 2) }}</td>
             </tr>
             @endif

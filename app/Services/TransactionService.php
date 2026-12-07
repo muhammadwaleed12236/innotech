@@ -113,7 +113,7 @@ class TransactionService
             // 5. Voucher Header
             $voucherData = [
                 'voucher_type' => VoucherMaster::TYPE_RECEIPT,
-                'date' => now()->format('Y-m-d'),
+                'date' => $sale->created_at ? \Carbon\Carbon::parse($sale->created_at)->format('Y-m-d') : now()->format('Y-m-d'),
                 'status' => VoucherMaster::STATUS_POSTED, // Auto-post
                 'payment_from' => $sale->customer_id ? 'Customer' : 'Walk-in',
                 'party_type' => $sale->customer_id ? Customer::class : null,

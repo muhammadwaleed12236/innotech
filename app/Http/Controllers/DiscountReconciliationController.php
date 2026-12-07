@@ -425,23 +425,28 @@ class DiscountReconciliationController extends Controller
         // Advance Discount Variance: Actual Discount given to customers vs Customer Discount funded by companies
         $advanceDiscountVariance = $totalCustomerDiscountGiven - $totalCustomerFunded;
 
-        // Estimated Cost of Goods Sold for actual sales in this period
+        // Estimated Cost of Goods Sold for actual sales in this period (Net Trade Cost fallback)
         $salesCogs = 0;
+        $totalSalesExclTax = 0;
+        foreach ($sales as $s) {
+            $excl = (float) ($s->total_exclusive_gst > 0 ? $s->total_exclusive_gst : $s->total_net);
+            $totalSalesExclTax += max(0, $excl - (float) $s->total_extradiscount);
+        }
         if ($sales->count() > 0) {
             $saleIds = $sales->pluck('id')->toArray();
             $salesCogs = (float) DB::table('sale_items')
                 ->join('products', 'products.id', '=', 'sale_items.product_id')
                 ->whereIn('sale_items.sale_id', $saleIds)
-                ->sum(DB::raw('sale_items.total_pieces * products.purchase_price_per_piece'));
+                ->sum(DB::raw('sale_items.total_pieces * COALESCE(NULLIF(products.purchase_price_per_piece, 0), products.trade_price * (1 - COALESCE(products.purchase_discount_percent, 0) / 100), 0)'));
         }
         $cogs = $salesCogs;
-        $directTradingMargin = max(0, $totalSalesNet - $cogs);
+        $directTradingMargin = max(0, $totalSalesExclTax - $cogs);
 
         // Retained Discount Profit: Realized only when goods are sold
         $retainedDiscountProfit = $totalSalesNet > 0 ? $totalOurDiscAmt : 0;
 
         // Total Net Realized Profit: Trading Margin on sales + Retained Company Discount Margin
-        $adjustedNetProfit = $totalSalesNet > 0 ? (($totalSalesNet - $cogs) + $retainedDiscountProfit) : 0;
+        $adjustedNetProfit = $totalSalesNet > 0 ? (($totalSalesExclTax - $cogs) + $retainedDiscountProfit) : 0;
 
         // Finalize Head Summary Totals
         foreach ($headSummaryTotals as &$hst) {

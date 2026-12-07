@@ -1775,9 +1775,10 @@ class SaleController extends Controller
                         $postedFtPct = isset($request->further_tax_percent[$index]) && $request->further_tax_percent[$index] !== '' ? (float)$request->further_tax_percent[$index] : null;
                         $postedFtAmt = isset($request->further_tax_amount[$index]) && $request->further_tax_amount[$index] !== '' ? (float)$request->further_tax_amount[$index] : null;
                         $ftType = $request->further_tax_type[$index] ?? 'percent';
+                        $taxTypeAllowsFt = !$itemTaxType || (bool) ($itemTaxType->unreg_st_active ?? false);
 
-                        if ($customerHasStrn) {
-                            // Registered Customer (STRN) has strictly 0 Further Tax / URC Tax
+                        if ($customerHasStrn || !$taxTypeAllowsFt) {
+                            // Registered Customer (STRN) or Exempt Tax Type has strictly 0 Further Tax
                             $furtherTaxPct = 0;
                             $furtherTaxAmt = 0;
                         } elseif ($ftType === 'pkr' && $postedFtAmt !== null) {
@@ -1787,7 +1788,9 @@ class SaleController extends Controller
                             $furtherTaxPct = $postedFtPct;
                             $furtherTaxAmt = round($calcExclusiveGst * ($furtherTaxPct / 100), 2);
                         } else {
-                            $defaultFtRate = (float) (\App\Models\SaleFieldConfiguration::getDefaultValue('further_tax', 4));
+                            $defaultFtRate = ($itemTaxType && (float) ($itemTaxType->unreg_st_rate ?? 0) > 0)
+                                ? (float) $itemTaxType->unreg_st_rate
+                                : (float) (\App\Models\SaleFieldConfiguration::getTaxRate('further_tax', 4));
                             $furtherTaxPct = $defaultFtRate;
                             $furtherTaxAmt = round($calcExclusiveGst * ($furtherTaxPct / 100), 2);
                         }
@@ -2054,9 +2057,9 @@ class SaleController extends Controller
                                     'purchase_price' => $origSaleItem->purchase_price,
                                 ];
                             } else {
-                                // Normalize qty for stock based on variant conv_factor
+                                // Return qty ($rQty) is already in pieces for carton/piece items; only apply conv_factor for weight-unit items
                                 $stockQty = $rQty;
-                                if (!empty($rColor)) {
+                                if ($rProduct && in_array($rProduct->size_mode, ['by_kg', 'by_gm', 'by_ton']) && !empty($rColor)) {
                                     try {
                                         $b64Decoded = base64_decode($rColor, true);
                                         $variantData = $b64Decoded !== false ? json_decode($b64Decoded, true) : null;
@@ -2119,12 +2122,7 @@ class SaleController extends Controller
                     $sale->reference = "Exchange for " . $origSale->invoice_no;
                     $sale->save();
 
-                    // Update Original Sale Header Totals
-                    $allSaleItems = \App\Models\SaleItem::where('sale_id', $origSale->id)->get();
-                    $origSale->total_bill_amount = $allSaleItems->sum('total');
-                    $origSale->total_net = max(0, $origSale->total_bill_amount - ($origSale->total_extradiscount ?? 0));
-                    $origSale->total_items = $allSaleItems->sum('total_pieces');
-                    $origSale->save();
+                    // Note: Do not mutate historical original Sale Header Totals on partial/exchange return.
 
                     // Exchange Mode: We DO NOT record the full Sales Return journal entry here.
                     // The difference will be settled later during Sale posting.

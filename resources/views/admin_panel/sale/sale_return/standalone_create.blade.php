@@ -371,69 +371,70 @@
                 <input type="hidden" id="rangeBalance" value="0">
 
                 {{-- ============================ TOP BAR ============================ --}}
-                <div class="sale-card mb-3 p-2 px-3">
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        {{-- Left: Return Title & Breadcrumb --}}
+                <div class="sale-card mb-3 p-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 mb-2 border-bottom">
                         <div>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <h4 class="mb-0 fw-bold text-dark">
                                     <i class="fas fa-undo-alt text-danger me-1"></i> Standalone Sale Return
                                 </h4>
-                                <span class="badge bg-danger text-white px-2 py-1 fw-bold" style="font-size: 11px;">DIRECT RETURN</span>
-                            </div>
-                            <small class="text-muted fw-semibold">Fresh products go to sellable stock; Damage / Expired / Defective items are managed separately.</small>
-                        </div>
-
-                        {{-- Middle & Right: Return Invoice No, Receiving Warehouse, Return Date, Back button --}}
-                        <div class="d-flex align-items-center gap-3 flex-wrap">
-                            {{-- Return Invoice No --}}
-                            <div class="d-flex align-items-center gap-1">
-                                <label class="field-label mb-0 text-danger fw-bold" style="font-size: 11px;">Return #</label>
-                                <input type="text" name="return_invoice" id="returnInvoiceInput" class="form-control form-control-sm text-center fw-bold bg-light font-monospace text-danger" value="{{ $nextInvoiceNumber ?? 'SR-0001' }}" readonly style="width: 110px; height: 36px;">
-                            </div>
-
-                            {{-- Return Stock Type (Fresh vs Damage/Expired) --}}
-                            <div class="d-flex align-items-center gap-1">
-                                <label class="field-label mb-0 text-dark fw-bold" style="font-size: 11px;">Return Type:</label>
-                                <select name="return_type" id="returnTypeSelect" class="form-select form-select-sm fw-bold border-danger" style="width: 195px; height: 36px;">
-                                    <option value="fresh" selected>Fresh (Sellable - Add to Stock)</option>
-                                    <option value="damage">Damage (Separate Stock)</option>
-                                    <option value="expired">Expired (Separate Stock)</option>
-                                    <option value="near_expiry">Near Expiry (Separate Stock)</option>
-                                    <option value="defective">Defective (Separate Stock)</option>
-                                </select>
+                                <span class="badge bg-danger text-white px-2 py-1 fw-bold" style="font-size: 10.5px; letter-spacing: .4px;">DIRECT RETURN</span>
                                 <span id="returnTypeHintBadge" class="badge bg-success text-white px-2 py-1" style="font-size: 10.5px;">Sellable Stock</span>
                             </div>
+                            <small class="text-muted fw-medium d-block mt-1">Fresh products restore sellable warehouse stock; Damage / Expired / Defective items are tracked in separate non-sellable stock.</small>
+                        </div>
 
-                            {{-- Receiving Warehouse --}}
-                            <div class="d-flex align-items-center gap-1">
-                                <label class="field-label mb-0 text-dark fw-bold" style="font-size: 11px;">Receiving WH:</label>
-                                <select name="warehouse_id" id="headerWarehouseSelect" class="form-select form-select-sm fw-bold" style="width: 150px; height: 36px;">
-                                    @foreach($warehouse as $wh)
-                                        <option value="{{ $wh->id }}" {{ (auth()->user()->warehouse_id ?? 1) == $wh->id ? 'selected' : '' }}>
-                                            {{ $wh->warehouse_name ?? $wh->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
+                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                            <a href="{{ route('sale.return.damaged_stock') }}" class="btn btn-outline-warning text-dark btn-sm d-flex align-items-center gap-1 fw-semibold" style="height: 36px;">
+                                <i class="fas fa-biohazard text-danger"></i>
+                                <span>Damaged / Expired</span>
+                            </a>
+                            <a href="{{ route('sale.return.index') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1 fw-semibold" style="height: 36px;">
+                                <i class="fas fa-list"></i>
+                                <span>All Returns</span>
+                            </a>
+                        </div>
+                    </div>
 
-                            {{-- Return Date --}}
-                            <div class="d-flex align-items-center gap-1">
-                                <label class="field-label mb-0 text-dark fw-bold" style="font-size: 11px;">Date:</label>
-                                <input type="date" name="return_date" id="displayDateInput" class="form-control form-control-sm fw-bold text-center" value="{{ date('Y-m-d') }}" style="width: 130px; height: 36px;">
-                            </div>
+                    <div class="row g-2 align-items-end">
+                        <div class="col-6 col-md-3">
+                            <label class="erp-field-label" for="returnInvoiceInput">
+                                <i class="fas fa-hashtag text-danger me-1"></i> Return Invoice #
+                            </label>
+                            <input type="text" name="return_invoice" id="returnInvoiceInput" class="form-control fw-bold bg-light font-monospace text-danger text-center" value="{{ $nextInvoiceNumber ?? 'SR-0001' }}" readonly>
+                        </div>
 
-                            {{-- All Returns & Damaged Stock links --}}
-                            <div class="d-flex align-items-center gap-2">
-                                <a href="{{ route('sale.return.damaged_stock') }}" class="btn btn-outline-warning text-dark btn-sm d-flex align-items-center gap-1" style="height: 36px;">
-                                    <i class="fas fa-biohazard text-danger"></i>
-                                    <span class="d-none d-md-inline small fw-bold">Damaged / Expired</span>
-                                </a>
-                                <a href="{{ route('sale.return.index') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1" style="height: 36px;">
-                                    <i class="fas fa-list"></i>
-                                    <span class="d-none d-md-inline small fw-bold">All Returns</span>
-                                </a>
-                            </div>
+                        <div class="col-6 col-md-4">
+                            <label class="erp-field-label" for="returnTypeSelect">
+                                <i class="fas fa-clipboard-check text-danger me-1"></i> Return Condition / Type
+                            </label>
+                            <select name="return_type" id="returnTypeSelect" class="form-select fw-bold border-danger">
+                                <option value="fresh" selected>Fresh (Sellable - Add to Stock)</option>
+                                <option value="damage">Damage (Separate Stock)</option>
+                                <option value="expired">Expired (Separate Stock)</option>
+                                <option value="near_expiry">Near Expiry (Separate Stock)</option>
+                                <option value="defective">Defective (Separate Stock)</option>
+                            </select>
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <label class="erp-field-label" for="headerWarehouseSelect">
+                                <i class="fas fa-warehouse text-primary me-1"></i> Receiving Warehouse
+                            </label>
+                            <select name="warehouse_id" id="headerWarehouseSelect" class="form-select fw-semibold">
+                                @foreach($warehouse as $wh)
+                                    <option value="{{ $wh->id }}" {{ (auth()->user()->warehouse_id ?? 1) == $wh->id ? 'selected' : '' }}>
+                                        {{ $wh->warehouse_name ?? $wh->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="col-6 col-md-2">
+                            <label class="erp-field-label" for="displayDateInput">
+                                <i class="fas fa-calendar-alt text-secondary me-1"></i> Return Date
+                            </label>
+                            <input type="date" name="return_date" id="displayDateInput" class="form-control fw-bold text-center" value="{{ date('Y-m-d') }}">
                         </div>
                     </div>
                 </div>
@@ -446,8 +447,8 @@
                             <label class="erp-field-label" for="customerSelect">
                                 <i class="fas fa-user-tag text-primary me-1"></i> Customer <span class="text-danger ms-1">*</span>
                             </label>
-                            <div class="input-group customer-input-group">
-                                <div id="customerInputWrapper" style="min-width: 0; width: 100%;">
+                            <div class="customer-input-group">
+                                <div id="customerInputWrapper" style="flex: 1 1 0%; min-width: 0;">
                                     <input type="text" class="form-control d-none" name="walkin_name" id="walkinNameInput" value="Walk-in Customer" placeholder="Enter Walk-in Name...">
                                     <select class="form-select" id="customerSelect" name="customer" style="width:100%">
                                         <option value="">Select Customer...</option>
@@ -601,7 +602,10 @@
                             <span class="badge bg-light text-dark border px-2 py-1 font-monospace" id="itemsRowCount">1 Row</span>
                         </div>
                         <div class="d-flex gap-2 flex-wrap">
-                            <button type="button" class="btn btn-outline-primary btn-sm px-3" data-bs-toggle="offcanvas" data-bs-target="#productSearchDrawer">
+                            <button type="button" class="btn btn-outline-danger btn-sm px-3 fw-semibold" id="btnAddReturnRow" onclick="if (typeof addNewRow === 'function') addNewRow();">
+                                <i class="fas fa-plus me-1"></i> Add Row
+                            </button>
+                            <button type="button" class="btn btn-outline-primary btn-sm px-3 fw-semibold" data-bs-toggle="offcanvas" data-bs-target="#productSearchDrawer">
                                 <i class="fas fa-th me-1"></i> Quick Product Drawer
                             </button>
                         </div>
@@ -611,26 +615,26 @@
                         <table class="table sales-table mb-0">
                             <thead>
                                 <tr>
-                                    <th class="col-index-th text-center" style="width: 24px;">#</th>
-                                    <th class="col-product-th text-center" style="min-width: 140px;">Product / Variant Description</th>
-                                    <th class="col-batch-th text-center" style="width: 60px;">Batch</th>
-                                    <th class="col-price-th text-center" style="width: 55px;">Trade Price</th>
-                                    <th class="c-stock-th text-center" style="width: 70px;" title="Current Warehouse Stock">Curr. Stock</th>
-                                    <th class="col-qty-ctn-th text-center" style="width: 48px;">Return<br>CTNs</th>
-                                    <th class="col-qty-pcs-th text-center" style="width: 48px;">Return<br>Pieces</th>
-                                    <th class="col-total-qty-th text-center" style="width: 45px;">Total<br>Pcs</th>
-                                    <th class="col-gross-th text-center" style="width: 60px;">Gross</th>
-                                    <th class="col-trade-activity-th text-center d-none" style="width: 50px;">Trade Act</th>
-                                    <th class="col-reg-disc-pct-th text-center" style="width: 40px;">Reg %</th>
-                                    <th class="col-reg-disc-amt-th text-center" style="width: 50px;">Reg Disc</th>
-                                    <th class="col-sp-disc-pct-th text-center" style="width: 40px;">Sp %</th>
-                                    <th class="col-sp-disc-amt-th text-center" style="width: 50px;">Sp Disc</th>
-                                    <th class="c-st-th text-center" style="width: 55px;">Sales Tax</th>
-                                    <th class="col-mrp-th text-center" style="width: 50px;">MRP Tax</th>
-                                    <th class="c-ft-th text-center" style="width: 55px;">URC Tax</th>
-                                    <th class="col-adv-tax-th text-center" style="width: 50px;">Adv Tax</th>
-                                    <th class="col-amount-th text-center" style="width: 65px;">Net Value</th>
-                                    <th class="col-action-th text-center" style="width: 24px;"><i class="fas fa-trash text-danger"></i></th>
+                                    <th class="col-index-th text-center" style="width: 32px;">#</th>
+                                    <th class="col-product-th text-start" style="min-width: 230px;">Product / Variant Description</th>
+                                    <th class="col-batch-th text-center" style="min-width: 85px;">Batch</th>
+                                    <th class="col-price-th text-end" style="min-width: 85px;">Trade Price</th>
+                                    <th class="c-stock-th text-center" style="min-width: 95px;" title="Current Warehouse Stock">Curr. Stock</th>
+                                    <th class="col-qty-ctn-th text-center" style="min-width: 68px;">Return<br>CTNs</th>
+                                    <th class="col-qty-pcs-th text-center" style="min-width: 68px;">Return<br>Pieces</th>
+                                    <th class="col-total-qty-th text-center" style="min-width: 68px;">Total<br>Pcs</th>
+                                    <th class="col-gross-th text-end" style="min-width: 88px;">Gross</th>
+                                    <th class="col-trade-activity-th text-end d-none" style="min-width: 75px;">Trade Act</th>
+                                    <th class="col-reg-disc-pct-th text-center" style="min-width: 58px;">Reg %</th>
+                                    <th class="col-reg-disc-amt-th text-end" style="min-width: 75px;">Reg Disc</th>
+                                    <th class="col-sp-disc-pct-th text-center" style="min-width: 58px;">Sp %</th>
+                                    <th class="col-sp-disc-amt-th text-end" style="min-width: 75px;">Sp Disc</th>
+                                    <th class="c-st-th text-end" style="min-width: 76px;">Sales Tax</th>
+                                    <th class="col-mrp-th text-end" style="min-width: 76px;">MRP Tax</th>
+                                    <th class="c-ft-th text-end" style="min-width: 76px;">URC Tax</th>
+                                    <th class="col-adv-tax-th text-end" style="min-width: 76px;">Adv Tax</th>
+                                    <th class="col-amount-th text-end" style="min-width: 92px;">Net Value</th>
+                                    <th class="col-action-th text-center" style="width: 34px;"><i class="fas fa-trash text-danger"></i></th>
                                 </tr>
                             </thead>
                             <tbody id="salesTableBody">
@@ -654,10 +658,9 @@
                                         <input type="hidden" class="variant-stock-value">
                                         <input type="hidden" class="pack-qty" name="pack_qty[]" value="1">
                                         <input type="hidden" class="hidden-sub-unit-mode" name="sub_unit_mode[]" value="main">
+                                        <input type="hidden" class="warehouse" name="warehouse_id[]" value="{{ auth()->user()->warehouse_id ?? 1 }}">
                                         <div class="row-tracking-badges mt-1"></div>
                                     </td>
-
-                                    <input type="hidden" class="warehouse" name="warehouse_id[]" value="{{ auth()->user()->warehouse_id ?? 1 }}">
 
                                     <!-- BATCH NO -->
                                     <td class="col-batch text-center">

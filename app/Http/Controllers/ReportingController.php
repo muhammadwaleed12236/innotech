@@ -1786,6 +1786,7 @@ class ReportingController extends Controller
                 $salesList = $saleQuery->select(
                     'sale_items.total_pieces',
                     'sale_items.qty',
+                    'sale_items.exclusive_gst_amount',
                     'sale_items.total',
                     'sale_items.color',
                     'sales.total_extradiscount',
@@ -1912,9 +1913,9 @@ class ReportingController extends Controller
                             $soldQty += $itemQty;
                             $soldQtyPieces += $itemPieces;
                             
-                            $itemNet = (float) $sItem->total;
+                            $itemNet = (float) ($sItem->exclusive_gst_amount > 0 ? $sItem->exclusive_gst_amount : $sItem->total);
                             if ($sItem->total_bill_amount > 0 && $sItem->total_extradiscount > 0) {
-                                $proportion = $itemNet / (float) $sItem->total_bill_amount;
+                                $proportion = (float) $sItem->total / (float) $sItem->total_bill_amount;
                                 $itemNet -= ($sItem->total_extradiscount * $proportion);
                             }
                             $soldAmount += $itemNet;
@@ -1940,10 +1941,9 @@ class ReportingController extends Controller
                         }
                     }
 
-                    $vAveragePrice = (float) ($v['purch_price'] ?? 0);
-                    if ($vAveragePrice <= 0) {
-                        $vAveragePrice = (float) ($productPurchPrice > 0 ? $productPurchPrice : $averagePrice);
-                    }
+                    $vAveragePrice = $purchased > 0
+                        ? $averagePrice
+                        : (float) (($v['purch_price'] ?? 0) > 0 ? $v['purch_price'] : ($productPurchPrice > 0 ? $productPurchPrice : ($product->trade_price ?? 0)));
 
                     $netSoldAmount = $soldAmount - $returnedAmount;
                     $netQtyPieces = $soldQtyPieces - $returnedQtyPieces;
@@ -2049,6 +2049,7 @@ class ReportingController extends Controller
                 $salesList = $saleQuery->select(
                     'sale_items.total_pieces',
                     'sale_items.qty',
+                    'sale_items.exclusive_gst_amount',
                     'sale_items.total',
                     'sales.total_extradiscount',
                     'sales.total_bill_amount'
@@ -2063,9 +2064,9 @@ class ReportingController extends Controller
                     $soldQty += $itemQty;
                     $soldQtyPieces += $itemPieces;
                     
-                    $itemNet = (float) $sItem->total;
+                    $itemNet = (float) ($sItem->exclusive_gst_amount > 0 ? $sItem->exclusive_gst_amount : $sItem->total);
                     if ($sItem->total_bill_amount > 0 && $sItem->total_extradiscount > 0) {
-                        $proportion = $itemNet / (float) $sItem->total_bill_amount;
+                        $proportion = (float) $sItem->total / (float) $sItem->total_bill_amount;
                         $itemNet -= ($sItem->total_extradiscount * $proportion);
                     }
                     $soldAmount += $itemNet;
@@ -3434,7 +3435,8 @@ class ReportingController extends Controller
             }
             $balance = $jeQuery->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as total')->value('total') ?? 0;
 
-            $computed_balance = ($branchId === null ? $acc->opening_balance : 0) + $balance;
+            $includeOpening = ($branchId === null || (int) ($acc->branch_id ?? 0) === (int) $branchId);
+            $computed_balance = ($includeOpening ? (float) $acc->opening_balance : 0) + $balance;
             if ($computed_balance != 0) {
                 $cashAccounts[] = [
                     'id' => $acc->id,
@@ -5547,7 +5549,7 @@ class ReportingController extends Controller
             }
         }
 
-        // Stock Cost = Gross Trade Price (TP) - Own Margin (Dist Disc%) + Purchase Tax (GST/MRP/Red) + Adv Tax (0.1%)
+        // Stock Cost = Net Trade Cost (Gross Trade Value - Our Margin / Purchase Discount), strictly Excl. GST & WHT
         $result = $query->select(DB::raw("
             COALESCE(SUM(
                 CASE
@@ -5561,33 +5563,15 @@ class ReportingController extends Controller
                 END
             ), 0) as total_qty,
             COALESCE(SUM(
-                (
-                    GREATEST(0, COALESCE(NULLIF(purchase_items.trade_value, 0), purchase_items.price * purchase_items.qty)
-                        - CASE
-                            WHEN COALESCE(purchase_items.our_disc_amount, 0) > 0 THEN purchase_items.our_disc_amount
-                            WHEN COALESCE(purchase_items.customer_disc_amount, 0) <= 0
-                                 AND (purchase_items.custom_disc_breakdown IS NULL OR purchase_items.custom_disc_breakdown = '' OR purchase_items.custom_disc_breakdown = '[]')
-                            THEN COALESCE(purchase_items.item_discount, 0)
-                            ELSE 0
-                          END
-                    )
-                    + COALESCE(NULLIF(purchase_items.sales_tax_on_retail, 0), NULLIF(purchase_items.sales_tax_on_trade, 0), purchase_items.gst_amount, 0)
+                GREATEST(0, COALESCE(NULLIF(purchase_items.trade_value, 0), purchase_items.price * purchase_items.qty)
+                    - CASE
+                        WHEN COALESCE(purchase_items.our_disc_amount, 0) > 0 THEN purchase_items.our_disc_amount
+                        WHEN COALESCE(purchase_items.customer_disc_amount, 0) <= 0
+                             AND (purchase_items.custom_disc_breakdown IS NULL OR purchase_items.custom_disc_breakdown = '' OR purchase_items.custom_disc_breakdown = '[]')
+                        THEN COALESCE(purchase_items.item_discount, 0)
+                        ELSE 0
+                      END
                 )
-                + CASE
-                    WHEN COALESCE(purchase_items.wht_amount, 0) > 0 THEN purchase_items.wht_amount
-                    ELSE (
-                        GREATEST(0, COALESCE(NULLIF(purchase_items.trade_value, 0), purchase_items.price * purchase_items.qty)
-                            - CASE
-                                WHEN COALESCE(purchase_items.our_disc_amount, 0) > 0 THEN purchase_items.our_disc_amount
-                                WHEN COALESCE(purchase_items.customer_disc_amount, 0) <= 0
-                                     AND (purchase_items.custom_disc_breakdown IS NULL OR purchase_items.custom_disc_breakdown = '' OR purchase_items.custom_disc_breakdown = '[]')
-                                THEN COALESCE(purchase_items.item_discount, 0)
-                                ELSE 0
-                              END
-                        )
-                        + COALESCE(NULLIF(purchase_items.sales_tax_on_retail, 0), NULLIF(purchase_items.sales_tax_on_trade, 0), purchase_items.gst_amount, 0)
-                    ) * (COALESCE(NULLIF(purchase_items.wht_percent, 0), purchases.wht_percent, 0) / 100.0)
-                  END
             ), 0) as total_net_amount
         "))->first();
 

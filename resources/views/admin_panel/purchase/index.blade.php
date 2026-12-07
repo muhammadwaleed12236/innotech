@@ -891,7 +891,7 @@
                 let inv = $(this).data('invoice') || '';
                 let status = $(this).data('status') || '';
                 let warnText = (status && status !== 'draft')
-                    ? `Delete Purchase #${inv}? This will reverse all added stock, batches/IMEIs, vouchers, account balances, and vendor ledger entries.`
+                    ? `Delete Purchase #${inv}? Any linked Purchase Returns, added stock, batches/IMEIs, vouchers, account balances, and vendor ledger entries will be reversed.`
                     : `Delete Draft Purchase #${inv}? This cannot be undone.`;
 
                 Swal.fire({

@@ -665,6 +665,7 @@ class HomeController extends Controller
                             'sale_items.price',
                             'sale_items.color',
                             'sale_items.total_pieces',
+                            'sale_items.exclusive_gst_amount',
                             'sale_items.total',
                             'sale_items.is_manual',
                             'sale_items.purchase_price as manual_purchase_price',
@@ -673,7 +674,9 @@ class HomeController extends Controller
                             'products.size_mode',
                             'products.pieces_per_m2',
                             'products.purchase_price_per_m2',
-                            'products.purchase_price_per_piece'
+                            'products.purchase_price_per_piece',
+                            'products.trade_price',
+                            'products.purchase_discount_percent'
                         )->get();
 
                     $totRev = 0;
@@ -696,13 +699,17 @@ class HomeController extends Controller
                                     $purchPrice = (float)($si->pieces_per_m2 ?? 0) * (float)($si->purchase_price_per_m2 ?? 0);
                                 } else {
                                     $purchPrice = (float)($si->purchase_price_per_piece ?? 0);
+                                    if ($purchPrice <= 0 && (float)($si->trade_price ?? 0) > 0) {
+                                        $discPct = (float)($si->purchase_discount_percent ?? 0);
+                                        $purchPrice = (float)$si->trade_price * (1 - ($discPct / 100));
+                                    }
                                 }
                             }
                         }
 
-                        $itemNet = (float) $si->total;
+                        $itemNet = (float) ($si->exclusive_gst_amount > 0 ? $si->exclusive_gst_amount : $si->total);
                         if ($si->total_bill_amount > 0 && $si->total_extradiscount > 0) {
-                            $proportion = $itemNet / (float) $si->total_bill_amount;
+                            $proportion = (float) $si->total / (float) $si->total_bill_amount;
                             $itemNet -= ($si->total_extradiscount * $proportion);
                         }
 
@@ -721,18 +728,26 @@ class HomeController extends Controller
                             ->when($currentBranchId, fn($q) => $q->where('sales.branch_id', $currentBranchId))
                             ->select(
                                 'sri.qty',
-                                'sri.total',
+                                'sri.line_total as total',
                                 'products.size_mode',
                                 'products.pieces_per_m2',
                                 'products.purchase_price_per_m2',
-                                'products.purchase_price_per_piece'
+                                'products.purchase_price_per_piece',
+                                'products.trade_price',
+                                'products.purchase_discount_percent'
                             )->get();
                         foreach ($partialReturns as $pr) {
                             $retRev = (float) ($pr->total ?? 0);
                             $retQty = (float) ($pr->qty ?? 0);
-                            $retUnitCost = ($pr->size_mode === 'by_size')
-                                ? ((float)($pr->pieces_per_m2 ?? 0) * (float)($pr->purchase_price_per_m2 ?? 0))
-                                : (float)($pr->purchase_price_per_piece ?? 0);
+                            if ($pr->size_mode === 'by_size') {
+                                $retUnitCost = (float)($pr->pieces_per_m2 ?? 0) * (float)($pr->purchase_price_per_m2 ?? 0);
+                            } else {
+                                $retUnitCost = (float)($pr->purchase_price_per_piece ?? 0);
+                                if ($retUnitCost <= 0 && (float)($pr->trade_price ?? 0) > 0) {
+                                    $discPct = (float)($pr->purchase_discount_percent ?? 0);
+                                    $retUnitCost = (float)$pr->trade_price * (1 - ($discPct / 100));
+                                }
+                            }
                             $totRev -= $retRev;
                             $totCost -= ($retUnitCost * $retQty);
                         }

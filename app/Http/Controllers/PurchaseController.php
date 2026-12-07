@@ -997,6 +997,7 @@ class PurchaseController extends Controller
             $totalSalesTaxOnTrade = 0;
             $totalExclusiveGst = 0;
             $totalGst = 0;
+            $totalBeforeWht = 0;
             $totalItemWht = 0;
 
             $aggTotalItemDisc = 0;
@@ -1114,9 +1115,10 @@ class PurchaseController extends Controller
                 }
 
                 $exclusiveGstAmount = $valueAfterDiscount;
-                $lineTotal = round($valueAfterDiscount + $gstAmount, 2);
+                $beforeWht = round($valueAfterDiscount + $gstAmount, 2);
                 $rowWhtPct = isset($itemWhtPercents[$i]) && is_numeric($itemWhtPercents[$i]) ? (float) $itemWhtPercents[$i] : 0.1;
-                $rowWhtAmt = round($lineTotal * ($rowWhtPct / 100), 2);
+                $rowWhtAmt = round($beforeWht * ($rowWhtPct / 100), 2);
+                $lineTotal = round($beforeWht + $rowWhtAmt, 2);
 
                 // Snapshots
                 $bQty = (float) ($boxesQtys[$i] ?? 0);
@@ -1124,7 +1126,7 @@ class PurchaseController extends Controller
                 if ($isPiece) {
                     $bQty = $curPPB > 1 ? floor($qty / $curPPB) : 0;
                     $lQty = $qty;
-                } elseif ($isCarton) {
+                } elseif ($isCarton && $bQty <= 0 && $lQty <= 0) {
                     [$bQty, $lQty] = self::parseCartonQty($rawQtyStr);
                 }
 
@@ -1262,6 +1264,7 @@ class PurchaseController extends Controller
                 $totalSalesTaxOnTrade += $stTrade;
                 $totalExclusiveGst += $exclusiveGstAmount;
                 $totalGst += $gstAmount;
+                $totalBeforeWht += $beforeWht;
                 $totalItemWht += $rowWhtAmt;
             }
 
@@ -1290,8 +1293,8 @@ class PurchaseController extends Controller
             }
             $whtPercent = $request->filled('wht_percent')
                 ? (float) $request->wht_percent
-                : ($subtotal > 0 ? round(($whtAmount / $subtotal) * 100, 2) : 0.0);
-            $netAmount = ($subtotal - $discount) + $extraCost + $whtAmount;
+                : ($totalBeforeWht > 0 ? round(($whtAmount / $totalBeforeWht) * 100, 2) : 0.0);
+            $netAmount = ($totalBeforeWht - $discount) + $extraCost + $whtAmount;
 
             $finalCompanyDiscAmt = $discount > 0 ? $discount : $aggTotalItemDisc;
             $companyDiscPct = $request->filled('company_disc_percent') ? (float)$request->company_disc_percent : ($totalTradeValue > 0 ? round(($finalCompanyDiscAmt / $totalTradeValue) * 100, 2) : 0);
@@ -1934,6 +1937,7 @@ class PurchaseController extends Controller
             $totalSalesTaxOnTrade = 0;
             $totalExclusiveGst = 0;
             $totalGst = 0;
+            $totalBeforeWht = 0;
             $totalItemWht = 0;
 
             $aggTotalItemDisc = 0;
@@ -2063,9 +2067,10 @@ class PurchaseController extends Controller
                 }
 
                 $exclusiveGstAmount = $valueAfterDiscount;
-                $lineTotal = round($valueAfterDiscount + $gstAmount, 2);
+                $beforeWht = round($valueAfterDiscount + $gstAmount, 2);
                 $rowWhtPct = isset($itemWhtPercents[$i]) && is_numeric($itemWhtPercents[$i]) ? (float) $itemWhtPercents[$i] : 0.1;
-                $rowWhtAmt = round($lineTotal * ($rowWhtPct / 100), 2);
+                $rowWhtAmt = round($beforeWht * ($rowWhtPct / 100), 2);
+                $lineTotal = round($beforeWht + $rowWhtAmt, 2);
 
                 if ($isPiece) {
                     $baseQty = $qty;
@@ -2083,7 +2088,7 @@ class PurchaseController extends Controller
                 if ($isPiece) {
                     $bQty = $curPPB > 1 ? floor($qty / $curPPB) : 0;
                     $lQty = $qty;
-                } elseif ($isCarton) {
+                } elseif ($isCarton && $bQty <= 0 && $lQty <= 0) {
                     [$bQty, $lQty] = self::parseCartonQty($rawQtyStr);
                 }
 
@@ -2221,6 +2226,7 @@ class PurchaseController extends Controller
                 $totalSalesTaxOnTrade += $stTrade;
                 $totalExclusiveGst += $exclusiveGstAmount;
                 $totalGst += $gstAmount;
+                $totalBeforeWht += $beforeWht;
                 $totalItemWht += $rowWhtAmt;
                 $whProdKey = $itemWh . '_' . $pid;
                 $newWhProdMap[$whProdKey] = ($newWhProdMap[$whProdKey] ?? 0) + $baseQty;
@@ -2252,8 +2258,8 @@ class PurchaseController extends Controller
             }
             $whtPercent = $request->filled('wht_percent')
                 ? (float) $request->wht_percent
-                : ($subtotal > 0 ? round(($whtAmount / $subtotal) * 100, 2) : 0.0);
-            $netAmount = ($subtotal - $discount) + $extraCost + $whtAmount;
+                : ($totalBeforeWht > 0 ? round(($whtAmount / $totalBeforeWht) * 100, 2) : 0.0);
+            $netAmount = ($totalBeforeWht - $discount) + $extraCost + $whtAmount;
 
             $finalCompanyDiscAmt = $discount > 0 ? $discount : $aggTotalItemDisc;
             $companyDiscPct = $request->filled('company_disc_percent') ? (float)$request->company_disc_percent : ($totalTradeValue > 0 ? round(($finalCompanyDiscAmt / $totalTradeValue) * 100, 2) : 0);
@@ -2480,25 +2486,112 @@ class PurchaseController extends Controller
         return redirect()->route('Purchase.home')->with('success', "Purchase Invoice{$invNo} updated successfully!");
     }
 
+    /**
+     * Reverse stock, vouchers, journal entries and records for a PurchaseReturn before deleting its parent Purchase.
+     */
+    private function reversePurchaseReturn(PurchaseReturn $return, int $branchId, int $fallbackWarehouseId): void
+    {
+        $journalService = app(\App\Services\JournalEntryService::class);
+        $retWhId = (int) ($return->warehouse_id ?: $fallbackWarehouseId);
+        $retInv = $return->return_invoice ?: ('#' . $return->id);
+        $now = now();
+
+        // 1. Reverse Warehouse Stock deducted during Purchase Return
+        $origMovs = DB::table('stock_movements')
+            ->where('ref_type', 'PURCHASE_RETURN')
+            ->where('ref_id', $return->id)
+            ->get();
+
+        $revMovs = [];
+        if ($origMovs->isNotEmpty()) {
+            foreach ($origMovs as $mv) {
+                $qtyToRestore = (float) ($mv->qty ?? 0);
+                if ($qtyToRestore > 0) {
+                    $this->upsertStocks((int) $mv->product_id, +$qtyToRestore, $branchId, $retWhId);
+                    $revMovs[] = [
+                        'product_id' => (int) $mv->product_id,
+                        'type' => 'in',
+                        'qty' => $qtyToRestore,
+                        'ref_type' => 'PURCHASE_RETURN_DELETE',
+                        'ref_id' => $return->id,
+                        'note' => "Reverse Purchase Return #{$retInv} (Purchase Deleted)",
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+        } else {
+            foreach ($return->items as $retItem) {
+                $pid = (int) $retItem->product_id;
+                $restoreQty = (float) $retItem->qty;
+                $prod = $retItem->product;
+                if ($prod && in_array($prod->size_mode, ['by_kg', 'by_gm', 'by_ton']) && !empty($retItem->color)) {
+                    $b64 = base64_decode($retItem->color, true);
+                    $vData = $b64 !== false ? json_decode($b64, true) : json_decode($retItem->color, true);
+                    if (is_array($vData) && !empty($vData['conv_factor']) && (float) $vData['conv_factor'] > 0) {
+                        $restoreQty *= (float) $vData['conv_factor'];
+                    }
+                }
+                if ($restoreQty > 0) {
+                    $this->upsertStocks($pid, +$restoreQty, $branchId, $retWhId);
+                    $revMovs[] = [
+                        'product_id' => $pid,
+                        'type' => 'in',
+                        'qty' => $restoreQty,
+                        'ref_type' => 'PURCHASE_RETURN_DELETE',
+                        'ref_id' => $return->id,
+                        'note' => "Reverse Purchase Return #{$retInv} (Purchase Deleted)",
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ];
+                }
+            }
+        }
+
+        if (!empty($revMovs)) {
+            DB::table('stock_movements')->insert($revMovs);
+        }
+
+        // 2. Reverse direct JournalEntries & VoucherMasters linked to this Purchase Return
+        $journalService->reverseEntriesForSource($return);
+
+        $retVouchers = \App\Models\VoucherMaster::where(function ($q) use ($retInv) {
+            $q->where('remarks', 'like', "%{$retInv}%")
+              ->orWhereHas('details', fn ($dq) => $dq->where('narration', 'like', "%{$retInv}%"))
+              ->orWhereHas('journalEntries', fn ($jq) => $jq->where('description', 'like', "%{$retInv}%"));
+        });
+        if ($return->vendor_id) {
+            $retVouchers->where(function ($q) use ($return) {
+                $q->where('party_id', $return->vendor_id)->orWhereNull('party_id');
+            });
+        }
+
+        foreach ($retVouchers->get() as $rv) {
+            $journalService->reverseEntriesForSource($rv);
+            \App\Models\VoucherDetail::where('voucher_master_id', $rv->id)->delete();
+            $rv->delete();
+        }
+
+        $return->items()->delete();
+        $return->delete();
+    }
+
     public function destroy(Request $request, $id)
     {
-        $purchase = Purchase::with(['items.product', 'vendor'])->findOrFail($id);
+        $purchase = Purchase::with(['items.product', 'vendor', 'returns.items.product'])->findOrFail($id);
         $invNo = $purchase->invoice_no ?: ('#' . $purchase->id);
-
-        // Guard against deleting purchases that have linked Purchase Returns
-        if (\App\Models\PurchaseReturn::where('purchase_id', $purchase->id)->exists()) {
-            $errMsg = "Cannot delete Purchase Invoice #{$invNo} because it has linked Purchase Return(s). Please reverse/delete the returns first.";
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json(['success' => false, 'message' => $errMsg], 422);
-            }
-            return redirect()->back()->with('error', $errMsg);
-        }
+        $returnedCount = $purchase->returns->count();
 
         DB::transaction(function () use ($purchase) {
             $isDraft = ($purchase->status_purchase === 'draft');
             $branchId = (int) ($purchase->branch_id ?? 1);
             $warehouseId = (int) $purchase->warehouse_id;
             $vendorId = $purchase->vendor_id;
+
+            // 0. Reverse any linked Purchase Returns first so stock & vendor ledger net back cleanly
+            foreach ($purchase->returns as $linkedReturn) {
+                $this->reversePurchaseReturn($linkedReturn, $branchId, $warehouseId);
+            }
 
             // Unlink any attached Inward Gatepasses (if linked, stock belongs to Gatepass, not Purchase)
             $linkedGatepasses = \App\Models\InwardGatepass::where('purchase_id', $purchase->id)->get();
@@ -2574,7 +2667,9 @@ class PurchaseController extends Controller
             $purchase->delete();
         });
 
-        $msg = "Purchase Invoice #{$invNo} deleted successfully. Stock, vouchers, and ledgers have been reversed.";
+        $msg = $returnedCount > 0
+            ? "Purchase Invoice #{$invNo} (along with {$returnedCount} linked Purchase Return(s)) deleted successfully. Stock, vouchers, and ledgers have been reversed."
+            : "Purchase Invoice #{$invNo} deleted successfully. Stock, vouchers, and ledgers have been reversed.";
         if ($request->ajax() || $request->wantsJson()) {
             return response()->json(['success' => true, 'message' => $msg]);
         }
@@ -2963,8 +3058,6 @@ class PurchaseController extends Controller
                                 $vPpb = (float)$vData['conv_factor'];
                             } elseif (isset($vData['pieces_per_box']) && (float)$vData['pieces_per_box'] > 0) {
                                 $vPpb = (float)$vData['pieces_per_box'];
-                            } elseif (isset($vData['size']) && is_numeric($vData['size']) && (float)$vData['size'] > 0) {
-                                $vPpb = (float)$vData['size'];
                             }
                         }
                     } catch (\Exception $e) {}
@@ -2978,11 +3071,14 @@ class PurchaseController extends Controller
 
                 $sizeMode = $origItem ? ($origItem->size_mode ?? 'by_pieces') : ($product->size_mode ?? 'by_pieces');
                 $unit = strtolower($request->unit[$index] ?? ($origItem->unit ?? ($product->unit->name ?? 'pc')));
-                $isCarton = in_array($unit, ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl']) || (in_array($sizeMode, ['by_cartons', 'by_bandal']));
+                $isPieceUnit = in_array($unit, ['pcs', 'pc', 'piece', 'pieces']);
+                $isCarton = in_array($unit, ['carton', 'ctn', 'box', 'bandal', 'bundal', 'bndl'])
+                    || (!$isPieceUnit && in_array($sizeMode, ['by_cartons', 'by_bandal']));
                 
                 // Fallback to m2_of_box if pieces_per_m2 is 0 or missing in old data
                 $ppm2 = $origItem && $origItem->pieces_per_m2 > 0 ? $origItem->pieces_per_m2 : ($product->m2_of_box ?? 0);
 
+                $hasExplicitDisc = isset($request->item_discount[$index]) || isset($request->item_disc[$index]);
                 $itemDisc = (float) ($request->item_discount[$index] ?? ($request->item_disc[$index] ?? 0));
 
                 // Calculate Line Total Logic (Same as Purchase Store)
@@ -2993,14 +3089,14 @@ class PurchaseController extends Controller
                 } else {
                     if ($sizeMode === 'by_size') {
                         $lineTotal = round(($ppm2 ?: 1) * $qty * $price, 2);
-                    } elseif ($isCarton) {
+                    } elseif ($isCarton && !($origItem && abs($price - (float) $origItem->price) < 0.01)) {
                         $piecePrice = $ppb > 0 ? ($price / $ppb) : $price;
                         $lineTotal = round($qty * $piecePrice, 2);
                     } else {
                         $lineTotal = round($qty * $price, 2);
                     }
                     $origQtyPieces = $origItem ? (float) ($origItem->qty ?? 0) : 0;
-                    if ($origQtyPieces > 0 && $origItem && $origItem->item_discount > 0 && $qty < $origQtyPieces) {
+                    if (!$hasExplicitDisc && $origQtyPieces > 0 && $origItem && $origItem->item_discount > 0 && $qty < $origQtyPieces) {
                         $itemDisc = round(($qty / $origQtyPieces) * (float) $origItem->item_discount, 2);
                     }
                     $lineTotal = max(0, $lineTotal - $itemDisc);

@@ -2654,9 +2654,10 @@
                 }
 
                 const totalGst = stRetail + stTrade;
-                const lineTotal = valAfterDisc + totalGst;
+                const beforeWht = valAfterDisc + totalGst;
                 const rowWhtPct = parseFloat($row.find('.item-wht-percent').val()) || 0;
-                const rowWhtAmt = lineTotal * (rowWhtPct / 100);
+                const rowWhtAmt = beforeWht * (rowWhtPct / 100);
+                const lineTotal = beforeWht + rowWhtAmt;
 
                 $row.find('.item-val-after-disc').val(valAfterDisc.toFixed(2));
                 $row.find('.item-st-retail').val(stRetail.toFixed(2));

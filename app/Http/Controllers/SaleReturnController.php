@@ -393,8 +393,6 @@ class SaleReturnController extends Controller
                     $ppb = (float)$vData['conv_factor'];
                 } elseif (!empty($vData['pieces_per_box']) && (float)$vData['pieces_per_box'] > 0) {
                     $ppb = (float)$vData['pieces_per_box'];
-                } elseif (!empty($vData['size']) && is_numeric($vData['size']) && (float)$vData['size'] > 0) {
-                    $ppb = (float)$vData['size'];
                 } elseif ($product && (float)$product->pieces_per_box > 0) {
                     $ppb = (float)$product->pieces_per_box;
                 }
@@ -415,9 +413,8 @@ class SaleReturnController extends Controller
                 } else {
                     if ($sizeMode === 'by_size') {
                         $lineTotal = round($ppm2 * $qty * $price, 2);
-                    } elseif (in_array($sizeMode, ['by_cartons', 'by_bandal']) || $sizeMode === 'by_carton') {
-                        $lineTotal = round(($ppb > 0 ? ($qty / $ppb) : $qty) * $price, 2);
                     } else {
+                        // qty is pieces and price from SaleItem is per-piece
                         $lineTotal = round($qty * $price, 2);
                     }
                     $netLineTotal = $lineTotal - $itemDisc;
@@ -655,6 +652,22 @@ class SaleReturnController extends Controller
             $transactionService = app(\App\Services\TransactionService::class);
             if (method_exists($transactionService, 'createSaleReturnVoucher')) {
                 $transactionService->createSaleReturnVoucher($return);
+            }
+
+            // Sync Legacy CustomerLedger so Customer balance matches BalanceService
+            if ($customerId) {
+                $balanceService = app(\App\Services\BalanceService::class);
+                $latestBalance = $balanceService->getCustomerBalance((int) $customerId);
+                $latestLedger = \App\Models\CustomerLedger::where('customer_id', $customerId)->latest('id')->first();
+                $prevBal = $latestLedger ? (float) $latestLedger->closing_balance : (float) (\App\Models\Customer::find($customerId)->opening_balance ?? 0);
+                \App\Models\CustomerLedger::create([
+                    'customer_id' => $customerId,
+                    'admin_or_user_id' => auth()->id() ?? 1,
+                    'previous_balance' => $prevBal,
+                    'opening_balance' => 0,
+                    'closing_balance' => $latestBalance,
+                    'description' => "Sale Return #{$nextInvoice}",
+                ]);
             }
 
             DB::commit();
